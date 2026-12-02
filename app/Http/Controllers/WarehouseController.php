@@ -94,6 +94,24 @@ class WarehouseController extends Controller
         ]);
 
         $order = Order::findOrFail($id);
+
+        if ($order->isInvoiced()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "La orden #{$order->id} ya fue facturada y no puede ser modificada."
+                ], 403);
+            }
+
+            session()->flash('notification', [
+                'type'    => 'error',
+                'title'   => 'Orden Facturada',
+                'message' => "No se puede modificar una orden que ya fue facturada."
+            ]);
+
+            return redirect()->back();
+        }
+
         $newStatus = strtoupper($request->status);
         $userId = Auth::id();
 

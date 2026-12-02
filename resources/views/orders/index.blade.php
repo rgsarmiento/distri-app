@@ -159,11 +159,19 @@
 
                         <td style="text-align:center;" onclick="event.stopPropagation()">
                             <div style="display:flex;gap:6px;justify-content:center;align-items:center;">
-                                <a href="{{ route('warehouse.review', $order->id) }}"
-                                   class="btn-primary" style="padding:6px 10px; font-size:11px; background:#4F46E5; text-decoration:none; display:inline-flex; align-items:center; gap:4px;"
-                                   title="Auditar, verificar stock y sustituir productos">
-                                    🔍 Auditar
-                                </a>
+                                @if($order->isInvoiced())
+                                    <a href="{{ route('warehouse.review', $order->id) }}"
+                                       class="btn-secondary" style="padding:6px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;"
+                                       title="Orden facturada — solo ver historial de auditoría">
+                                        🔒 Auditoría
+                                    </a>
+                                @else
+                                    <a href="{{ route('warehouse.review', $order->id) }}"
+                                       class="btn-primary" style="padding:6px 10px; font-size:11px; background:#4F46E5; text-decoration:none; display:inline-flex; align-items:center; gap:4px;"
+                                       title="Auditar, verificar stock y sustituir productos">
+                                        🔍 Auditar
+                                    </a>
+                                @endif
                                 <a href="{{ route('reports.order.pdf', $order->id) }}"
                                    class="btn-secondary" style="padding:6px 10px;font-size:11px;"
                                    title="Ver PDF">

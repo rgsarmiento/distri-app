@@ -13,9 +13,15 @@
                     </div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <a href="{{ route('warehouse.review', $order->id) }}" class="btn-primary" style="background:#4F46E5; font-size:13px; display:inline-flex; align-items:center; gap:6px;">
-                        🔍 Auditar y Sustituir en Bodega
-                    </a>
+                    @if($order->isInvoiced())
+                        <a href="{{ route('warehouse.review', $order->id) }}" class="btn-secondary" style="font-size:13px; display:inline-flex; align-items:center; gap:6px;" title="Solo lectura — orden ya facturada">
+                            🔒 Ver Auditoría de Bodega
+                        </a>
+                    @else
+                        <a href="{{ route('warehouse.review', $order->id) }}" class="btn-primary" style="background:#4F46E5; font-size:13px; display:inline-flex; align-items:center; gap:6px;">
+                            🔍 Auditar y Sustituir en Bodega
+                        </a>
+                    @endif
                     <a href="{{ route('reports.order.pdf', $order->id) }}" class="btn-primary" style="font-size:13px;">
                         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/>

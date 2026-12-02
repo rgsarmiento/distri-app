@@ -47,6 +47,32 @@ class Order extends Model
         'invoiced_at' => 'datetime',
     ];
 
+    /**
+     * Indica si la orden ya se encuentra facturada (inmutable).
+     */
+    public function isInvoiced(): bool
+    {
+        return strtoupper(trim((string) $this->status)) === self::STATUS_FACTURADO;
+    }
+
+    /**
+     * Protege a nivel de modelo cualquier modificación o eliminación de órdenes facturadas.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (Order $order) {
+            if (strtoupper(trim((string) $order->getOriginal('status'))) === self::STATUS_FACTURADO) {
+                throw new \LogicException("La orden #{$order->id} ya se encuentra FACTURADA y no puede ser modificada.");
+            }
+        });
+
+        static::deleting(function (Order $order) {
+            if (strtoupper(trim((string) $order->getOriginal('status'))) === self::STATUS_FACTURADO) {
+                throw new \LogicException("La orden #{$order->id} ya se encuentra FACTURADA y no puede ser eliminada.");
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

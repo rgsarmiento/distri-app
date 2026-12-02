@@ -41,6 +41,10 @@ class OrderSubstitutionService
             $notes,
             $userId
         ) {
+            if ($order->isInvoiced()) {
+                throw new Exception("La orden #{$order->id} ya se encuentra FACTURADA y no admite sustituciones ni modificaciones.");
+            }
+
             // 1. Validar producto original en la orden
             $originalPivot = DB::table('order_products')
                 ->where('order_id', $order->id)
@@ -109,12 +113,6 @@ class OrderSubstitutionService
                             'updated_at'  => now(),
                         ]
                     );
-
-                    // Gestión de inventario si la orden ya afectó stock
-                    if ($order->status === Order::STATUS_FACTURADO) {
-                        $originalProduct->increment('stock', $originalQuantity);
-                        $newProduct->decrement('stock', $newQuantity);
-                    }
                     break;
 
                 case 'REMOVE':
@@ -123,9 +121,6 @@ class OrderSubstitutionService
                         ->where('product_id', $originalProductId)
                         ->delete();
 
-                    if ($order->status === Order::STATUS_FACTURADO) {
-                        $originalProduct->increment('stock', $originalQuantity);
-                    }
                     $newQuantity = 0;
                     $newProductId = null;
                     break;
@@ -152,15 +147,6 @@ class OrderSubstitutionService
                             'total'      => $total,
                             'updated_at' => now(),
                         ]);
-
-                    if ($order->status === Order::STATUS_FACTURADO) {
-                        $diffQty = $newQuantity - $originalQuantity;
-                        if ($diffQty > 0) {
-                            $originalProduct->decrement('stock', $diffQty);
-                        } else {
-                            $originalProduct->increment('stock', abs($diffQty));
-                        }
-                    }
 
                     $newProductId = $originalProductId;
                     break;

@@ -15,6 +15,7 @@
 
     @php
         $statusUpper = strtoupper($order->status);
+        $isInvoiced = $order->isInvoiced();
         $badgeStyles = [
             'CRUDO'     => 'background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;',
             'SEPARADO'  => 'background:#E0E7FF;color:#3730A3;border:1px solid #C7D2FE;',
@@ -25,6 +26,15 @@
         ];
         $style = $badgeStyles[$statusUpper] ?? 'background:#F3F4F6;color:#374151;';
     @endphp
+
+    @if($isInvoiced)
+    <div style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; padding:14px 20px; border-radius:10px; margin-bottom:20px; display:flex; align-items:center; gap:12px; font-size:13px;">
+        <span style="font-size:20px;">🔒</span>
+        <div>
+            <strong>Orden Facturada — Modo Solo Lectura:</strong> Esta orden ya fue facturada{{ $order->invoiced_at ? ' el ' . $order->invoiced_at->format('d/m/Y g:i A') : '' }} y no permite modificaciones, sustituciones ni cambios de estado.
+        </div>
+    </div>
+    @endif
 
     {{-- Cabecera con datos del cliente y estado --}}
     <div class="card" style="padding:24px; margin-bottom:24px;">
@@ -71,6 +81,11 @@
 
             {{-- Botones de cambio de estado paso a paso --}}
             <div style="display:flex; flex-direction:column; gap:8px;">
+                @if($isInvoiced)
+                    <div style="font-size:12px; font-weight:700; color:#065F46; text-align:center; padding:10px; background:#D1FAE5; border:1px solid #A7F3D0; border-radius:6px;">
+                        🔒 Pedido FACTURADO (Inmutable)
+                    </div>
+                @else
                 <form action="{{ route('warehouse.update-status', $order->id) }}" method="POST">
                     @csrf
                     @if($order->status === 'CRUDO')
@@ -112,6 +127,7 @@
                         ⚡ Aprobar directo a Nodo ERP (DEPURADO)
                     </button>
                 </form>
+                @endif
                 @endif
             </div>
         </div>
@@ -180,7 +196,8 @@
                                    value="{{ $item->pivot->quantity }}" 
                                    min="0" 
                                    step="any"
-                                   style="width:90px; text-align:center; padding:6px; font-weight:bold; font-size:13px;"
+                                   {{ $isInvoiced ? 'disabled readonly' : '' }}
+                                   style="width:90px; text-align:center; padding:6px; font-weight:bold; font-size:13px; {{ $isInvoiced ? 'background:#F3F4F6; cursor:not-allowed;' : '' }}"
                                    onchange="checkPhysicalMismatch(this)">
                         </td>
                         <td style="text-align:right; font-size:13px;">${{ number_format($basePrice, 2) }}</td>
@@ -191,6 +208,11 @@
                             </span>
                         </td>
                         <td style="text-align:center;">
+                            @if($isInvoiced)
+                                <span style="color:#9CA3AF; font-size:11px; font-weight:600;" title="Orden facturada — no modificable">
+                                    🔒 Bloqueado
+                                </span>
+                            @else
                             <div style="display:flex; gap:6px; justify-content:center;">
                                 <button type="button" 
                                         onclick="openSubstituteModal({{ $item->id }}, '{{ addslashes($item->name) }}', '{{ $item->code }}', {{ $item->pivot->quantity }}, {{ $basePrice }})"
@@ -207,6 +229,7 @@
                                     ❌ Quitar
                                 </button>
                             </div>
+                            @endif
                         </td>
                     </tr>
                     @endforeach
@@ -277,6 +300,7 @@
         </div>
     </div>
 
+    @if(!$isInvoiced)
     {{-- MODAL INTERACTIVO: Sustituir Producto Agotado --}}
     <div id="substitute_modal" style="display:none; position:fixed; inset:0; background:rgba(30,27,46,0.65); backdrop-filter:blur(4px); z-index:9999; align-items:center; justify-content:center; padding:20px;">
         <div class="card" style="max-width:560px; width:100%; padding:28px; box-shadow:0 20px 40px rgba(0,0,0,0.25);">
@@ -365,6 +389,7 @@
             </form>
         </div>
     </div>
+    @endif
 
     <script>
         const orderId = {{ $order->id }};

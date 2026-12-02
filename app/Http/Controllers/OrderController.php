@@ -135,14 +135,16 @@ class OrderController extends Controller
             $status = Order::STATUS_CRUDO;
         }
 
-        $order = DB::transaction(function () use ($request, $customer, $user, $companyId, $status) {
+        $targetStatus = strtoupper($status);
+
+        $order = DB::transaction(function () use ($request, $customer, $user, $companyId, $targetStatus) {
             $order = new Order();
             $order->company_id   = $companyId;
             $order->user_id      = $user->id;
             $order->customer_id  = $customer->id;
             $order->route_id     = $request->route_id ?: $customer->route_id;
             $order->payment_term = $request->payment_term ?: Order::PAYMENT_CONTADO;
-            $order->status       = strtoupper($status);
+            $order->status       = $targetStatus === Order::STATUS_FACTURADO ? Order::STATUS_CRUDO : $targetStatus;
             $order->observations = $request->observations;
             $order->subtotal     = 0;
             $order->total_tax    = 0;
@@ -170,7 +172,7 @@ class OrderController extends Controller
                     'total'       => $lineTotal,
                 ]);
 
-                if ($order->status === Order::STATUS_FACTURADO) {
+                if ($targetStatus === Order::STATUS_FACTURADO) {
                     $product->decrement('stock', $quantity);
                 }
 
@@ -178,11 +180,17 @@ class OrderController extends Controller
                 $totalTax += $lineTotalTax;
             }
 
-            $order->update([
+            $finalData = [
+                'status'    => $targetStatus,
                 'subtotal'  => $subtotal,
                 'total_tax' => $totalTax,
                 'total'     => $subtotal + $totalTax,
-            ]);
+            ];
+            if ($targetStatus === Order::STATUS_FACTURADO) {
+                $finalData['invoiced_at'] = now();
+            }
+
+            $order->update($finalData);
 
             return $order;
         });
@@ -194,7 +202,7 @@ class OrderController extends Controller
 
     public function edit(Order $order)
     {
-        if ($order->status === Order::STATUS_FACTURADO || $order->status === 'facturado') {
+        if ($order->isInvoiced()) {
             $this->flashNotification('error', 'Acceso Denegado', 'No se pueden editar órdenes ya facturadas.');
             return redirect()->route('orders.index');
         }
@@ -202,7 +210,7 @@ class OrderController extends Controller
         $order->load(['products', 'customer']);
         $companyId = $order->company_id;
 
-        $products  = Product::when($companyId, fn($q) => $q->where('company_id', $companyId))->get();
+        $products  = Product::active()->when($companyId, fn($q) => $q->where('company_id', $companyId))->get();
         $customers = CustomerDetail::when($companyId, fn($q) => $q->where('company_id', $companyId))->get();
 
         return view('orders.edit', compact('order', 'products', 'customers'));
@@ -210,8 +218,14 @@ class OrderController extends Controller
 
     public function update(Request $request, Order $order)
     {
-        if ($order->status === Order::STATUS_FACTURADO || $order->status === 'facturado') {
-            abort(403, 'No se puede editar una orden facturada.');
+        if ($order->isInvoiced()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se puede modificar una orden ya facturada.',
+                ], 403);
+            }
+            abort(403, 'No se puede modificar una orden ya facturada.');
         }
 
         $request->validate([
@@ -230,18 +244,13 @@ class OrderController extends Controller
 
         DB::transaction(function () use ($request, $order) {
             $customer = CustomerDetail::findOrFail($request->customer_id);
-
-            // Revertir stock previo si ya estaba facturada
-            if ($order->status === Order::STATUS_FACTURADO || $order->status === 'facturado') {
-                foreach ($order->products as $product) {
-                    $product->increment('stock', $product->pivot->quantity);
-                }
-            }
+            $targetStatus = strtoupper($request->status);
 
             $order->customer_id  = $customer->id;
             $order->route_id     = $request->route_id ?: $customer->route_id;
             $order->payment_term = $request->payment_term ?: $order->payment_term;
-            $order->status       = strtoupper($request->status);
+            // Mantener estado previo antes de finalizar totales si pasa a FACTURADO
+            $order->status       = $targetStatus === Order::STATUS_FACTURADO ? $order->status : $targetStatus;
             $order->observations = $request->observations;
             $order->save();
 
@@ -268,7 +277,7 @@ class OrderController extends Controller
                     'total'       => $lineTotal,
                 ]);
 
-                if ($order->status === Order::STATUS_FACTURADO) {
+                if ($targetStatus === Order::STATUS_FACTURADO) {
                     $product->decrement('stock', $quantity);
                 }
 
@@ -276,22 +285,34 @@ class OrderController extends Controller
                 $totalTax += $lineTotalTax;
             }
 
-            $order->update([
+            $finalData = [
+                'status'    => $targetStatus,
                 'subtotal'  => $subtotal,
                 'total_tax' => $totalTax,
                 'total'     => $subtotal + $totalTax,
-            ]);
+            ];
+            if ($targetStatus === Order::STATUS_FACTURADO) {
+                $finalData['invoiced_at'] = now();
+            }
+
+            $order->update($finalData);
         });
 
         $this->flashNotification('success', 'Orden Actualizada', 'Cambios guardados correctamente.');
         return redirect()->route('orders.index');
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
         $order = Order::with('products')->findOrFail($id);
 
-        if ($order->status === Order::STATUS_FACTURADO || $order->status === 'facturado') {
+        if ($order->isInvoiced()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se pueden eliminar órdenes facturadas.',
+                ], 403);
+            }
             $this->flashNotification('error', 'Error', 'No se pueden eliminar órdenes facturadas.');
             return redirect()->route('orders.index');
         }
@@ -501,12 +522,17 @@ class OrderController extends Controller
             ], 404);
         }
 
+        if ($order->isInvoiced()) {
+            return response()->json([
+                'success' => false,
+                'message' => "La orden #{$orderId} ya se encuentra FACTURADA y no puede ser modificada."
+            ], 403);
+        }
+
         DB::transaction(function () use ($order) {
             // Descontar inventario si no estaba facturada
-            if (!in_array(strtoupper($order->status), [Order::STATUS_FACTURADO, 'facturado'])) {
-                foreach ($order->products as $product) {
-                    $product->decrement('stock', $product->pivot->quantity);
-                }
+            foreach ($order->products as $product) {
+                $product->decrement('stock', $product->pivot->quantity);
             }
 
             $order->update([
@@ -552,10 +578,13 @@ class OrderController extends Controller
         }
 
         $updatedCount = DB::transaction(function () use ($orderIds, $targetStatus) {
+            // Excluir estrictamente órdenes que ya estén FACTURADAS (inmutables)
+            $updatableQuery = Order::whereIn('id', $orderIds)
+                ->whereRaw('UPPER(TRIM(status)) != ?', [Order::STATUS_FACTURADO]);
+
             // Si el estado pasa a FACTURADO, actualizar stock de productos que aún no se hayan descargado
             if ($targetStatus === Order::STATUS_FACTURADO) {
-                $orders = Order::whereIn('id', $orderIds)
-                    ->whereNotIn('status', [Order::STATUS_FACTURADO, 'facturado'])
+                $orders = (clone $updatableQuery)
                     ->with('products')
                     ->get();
 
@@ -575,7 +604,7 @@ class OrderController extends Controller
                 $updateData['invoiced_at'] = now();
             }
 
-            return Order::whereIn('id', $orderIds)->update($updateData);
+            return $updatableQuery->update($updateData);
         });
 
         return response()->json([
@@ -600,6 +629,13 @@ class OrderController extends Controller
         ]);
 
         $order = Order::findOrFail($id);
+
+        if ($order->isInvoiced()) {
+            return response()->json([
+                'status'  => false,
+                'message' => "La orden #{$order->id} ya se encuentra FACTURADA y no admite modificaciones."
+            ], 403);
+        }
 
         try {
             $result = $substitutionService->execute(
