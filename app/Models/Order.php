@@ -98,6 +98,11 @@ class Order extends Model
         return $this->belongsTo(CustomerDetail::class, 'customer_id');
     }
 
+    public function route()
+    {
+        return $this->belongsTo(Route::class, 'route_id');
+    }
+
     public function products()
     {
         return $this->belongsToMany(Product::class, 'order_products')
@@ -116,7 +121,9 @@ class Order extends Model
     public function scopeEagerLoaded(Builder $query): Builder
     {
         return $query->with([
-            'customer:id,full_name,identification,address,phone,route_id,discount_rate,company_id',
+            'customer:id,full_name,identification,address,phone,route_id,latitude,longitude,discount_rate,company_id',
+            'route:id,company_id,code,name',
+            'customer.route:id,company_id,code,name',
             'user:id,name,email,company_id',
             'separator:id,name',
             'reviewer:id,name',

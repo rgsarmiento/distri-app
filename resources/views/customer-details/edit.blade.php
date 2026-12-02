@@ -60,6 +60,8 @@
                         </select>
                         <x-input-error :messages="$errors->get('company_id')" class="mt-2" />
                     </div>
+
+                    @include('customer-details._geo_and_route_fields')
                 
                     <!-- Botón de guardar -->
                     <div class="w-full mt-4 flex justify-center">

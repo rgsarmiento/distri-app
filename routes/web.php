@@ -9,6 +9,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RouteController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -61,6 +62,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/warehouse', [\App\Http\Controllers\WarehouseController::class, 'index'])->name('warehouse.index');
     Route::get('/warehouse/orders/{id}/review', [\App\Http\Controllers\WarehouseController::class, 'review'])->name('warehouse.review');
     Route::post('/warehouse/orders/{id}/status', [\App\Http\Controllers\WarehouseController::class, 'updateStatus'])->name('warehouse.update-status');
+
+    // ── Rutas Comerciales, Selección de Jornada y Mapa GPS ─────
+    Route::get('/select-route', [RouteController::class, 'selectForm'])->name('routes.select');
+    Route::post('/select-route', [RouteController::class, 'selectStore'])->name('routes.select.store');
+    Route::get('/routes/map', [RouteController::class, 'map'])->name('routes.map');
+    Route::get('/routes/{route}/map', [RouteController::class, 'map'])->name('routes.map.show');
+    Route::resource('routes', RouteController::class)->except(['show']);
 
     // ── Configuración de alertas por empresa (Admin + Supervisor) ─
     Route::patch('/companies/{company}/alert-days', [CompanyController::class, 'updateAlertDays'])

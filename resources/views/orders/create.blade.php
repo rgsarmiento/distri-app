@@ -28,11 +28,18 @@
             <div class="grid-cols-mobile-1" style="display:grid;grid-template-columns:1fr;gap:24px;margin-bottom:24px;">
                 <!-- Buscador interactivo del Cliente -->
                 <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
                         <label class="form-label" style="margin-bottom:0;">Cliente</label>
-                        <button type="button" id="btn_today_customers" onclick="toggleTodayCustomers()" class="btn-secondary" style="font-size:12px; padding:5px 12px; border-radius:20px; display:inline-flex; align-items:center; gap:6px; background:#EEF2FF; color:#4338CA; border:1px solid #C7D2FE; cursor:pointer;" title="Filtrar clientes agendados para visita hoy">
-                            <span>📅</span> <strong>Clientes de Hoy</strong> <span id="today_filter_indicator" style="display:none; color:#059669; font-weight:bold;">(Activo)</span>
-                        </button>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            @if(!empty($activeRoute))
+                            <button type="button" id="btn_route_customers" onclick="toggleRouteCustomers()" class="btn-secondary" style="font-size:12px; padding:5px 12px; border-radius:20px; display:inline-flex; align-items:center; gap:6px; background:#F5F3FF; color:#5B21B6; border:1px solid #DDD6FE; cursor:pointer;" title="Filtrar clientes de tu ruta activa">
+                                <span>📍</span> <strong>Ruta [{{ $activeRoute->code }}]</strong> <span id="route_filter_indicator" style="display:none; color:#059669; font-weight:bold;">(Activo)</span>
+                            </button>
+                            @endif
+                            <button type="button" id="btn_today_customers" onclick="toggleTodayCustomers()" class="btn-secondary" style="font-size:12px; padding:5px 12px; border-radius:20px; display:inline-flex; align-items:center; gap:6px; background:#EEF2FF; color:#4338CA; border:1px solid #C7D2FE; cursor:pointer;" title="Filtrar clientes agendados para visita hoy">
+                                <span>📅</span> <strong>Clientes de Hoy</strong> <span id="today_filter_indicator" style="display:none; color:#059669; font-weight:bold;">(Activo)</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px;">
@@ -40,7 +47,7 @@
                             <input type="text" id="customer_search" class="form-input" placeholder="Buscar por nombre o identificación..." autocomplete="off" oninput="filterCustomers()">
                             <div id="customer_list" class="card" style="position:absolute;z-index:20;width:100%;max-height:220px;overflow-y:auto;display:none;margin-top:4px;box-shadow:0 10px 25px rgba(0,0,0,0.1);"></div>
                             <input type="hidden" id="customer_id" name="customer_id" required>
-                            <input type="hidden" id="route_id" name="route_id">
+                            <input type="hidden" id="route_id" name="route_id" value="{{ $activeRoute?->id ?? '' }}">
                             <input type="hidden" name="status" value="CRUDO">
 
                             <div id="customer_discount_badge" style="display:none; margin-top:8px; padding:6px 12px; border-radius:8px; background:#ECFDF5; border:1px solid #A7F3D0; color:#065F46; font-size:12px; font-weight:700;">
@@ -184,8 +191,28 @@
     </template>
 
     <script>
+        const activeUserRouteId = @json($activeRoute?->id ?? null);
         let isTodayFilterActive = false;
+        let isRouteFilterActive = false;
         let selectedCustomerDiscount = 0;
+
+        function toggleRouteCustomers() {
+            isRouteFilterActive = !isRouteFilterActive;
+            const indicator = document.getElementById('route_filter_indicator');
+            const btn = document.getElementById('btn_route_customers');
+            if (indicator && btn) {
+                if (isRouteFilterActive) {
+                    indicator.style.display = 'inline';
+                    btn.style.background = '#DDD6FE';
+                    btn.style.borderColor = '#7C3AED';
+                } else {
+                    indicator.style.display = 'none';
+                    btn.style.background = '#F5F3FF';
+                    btn.style.borderColor = '#DDD6FE';
+                }
+            }
+            filterCustomers(true);
+        }
 
         function toggleTodayCustomers() {
             isTodayFilterActive = !isTodayFilterActive;
@@ -211,9 +238,9 @@
             const customerRoute = @json(route('customers.search'));
             const customerList = document.getElementById('customer_list');
 
-            const url = `${customerRoute}?query=${encodeURIComponent(query)}&today_only=${isTodayFilterActive ? 1 : 0}`;
+            const url = `${customerRoute}?query=${encodeURIComponent(query)}&today_only=${isTodayFilterActive ? 1 : 0}&route_only=${isRouteFilterActive ? 1 : 0}`;
 
-            if (query.length > 1 || isTodayFilterActive || forceOpen) {
+            if (query.length > 1 || isTodayFilterActive || isRouteFilterActive || forceOpen) {
                 fetch(url)
                     .then(response => response.json())
                     .then(data => {
@@ -336,7 +363,7 @@
         function selectCustomer(customer) {
             document.getElementById('customer_search').value = `${customer.full_name} - ${customer.identification}`;
             document.getElementById('customer_id').value = customer.id;
-            document.getElementById('route_id').value = customer.route_id || '';
+            document.getElementById('route_id').value = activeUserRouteId || customer.route_id || '';
             document.getElementById('customer_list').style.display = 'none';
 
             // Descuento comercial

@@ -45,6 +45,30 @@
                             <div style="font-size:14px;color:#1E1B2E;font-weight:500;">{{ $customerDetail->address }}, {{ $customerDetail->municipality }}</div>
                         </div>
                     </div>
+                    <div style="display:flex;gap:12px;">
+                        <div style="color:#6C3DE0;background:#EDE9FF;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">🗺️</div>
+                        <div>
+                            <div style="font-size:11px;color:#9CA3AF;font-weight:600;">Ruta / Coordenadas GPS</div>
+                            <div style="font-size:13px;color:#1E1B2E;font-weight:600;">
+                                @if($customerDetail->route)
+                                    [{{ $customerDetail->route->code }}] {{ $customerDetail->route->name }}
+                                @else
+                                    Sin ruta asignada
+                                @endif
+                            </div>
+                            @if($customerDetail->hasCoordinates())
+                                <div style="font-size:11px;color:#059669;font-family:monospace;margin-top:2px;">
+                                    {{ $customerDetail->latitude }}, {{ $customerDetail->longitude }}
+                                </div>
+                                <div style="display:flex;gap:6px;margin-top:6px;">
+                                    <a href="https://www.google.com/maps/search/?api=1&query={{ $customerDetail->latitude }},{{ $customerDetail->longitude }}" target="_blank" class="btn-secondary" style="padding:4px 8px;font-size:11px;">Google Maps</a>
+                                    <a href="https://waze.com/ul?ll={{ $customerDetail->latitude }},{{ $customerDetail->longitude }}&navigate=yes" target="_blank" class="btn-secondary" style="padding:4px 8px;font-size:11px;">Waze</a>
+                                </div>
+                            @else
+                                <div style="font-size:11px;color:#D97706;">Sin coordenadas GPS</div>
+                            @endif
+                        </div>
+                    </div>
                 </div>
 
                 <div style="display:flex;flex-direction:column;gap:10px;">

@@ -4,51 +4,78 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\CustomerDetail;
+use App\Models\Route;
 use Illuminate\Http\Request;
 
 class CustomerDetailController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $user = auth()->user();
 
-        if ($user->role_id === 3) {
-            // Supervisor: solo clientes de su empresa
-            $customerDetails = CustomerDetail::with('company')
-                ->where('company_id', $user->company_id)
-                ->paginate(10);
-        } elseif ($user->role_id === 1) {
-            // Admin: todos
-            $customerDetails = CustomerDetail::with('company')->paginate(10);
-        } else {
-            // Distribuidor: los clientes de su empresa también (para poder crear órdenes)
-            $customerDetails = CustomerDetail::with('company')
-                ->where('company_id', $user->company_id)
-                ->paginate(10);
+        $query = CustomerDetail::with(['company', 'route']);
+
+        if ($user->role_id !== 1) {
+            $query->where('company_id', $user->company_id);
         }
 
-        return view('customer-details.index', compact('customerDetails'));
+        if ($request->filled('route_id')) {
+            $query->where('route_id', $request->route_id);
+        }
+
+        if ($request->filled('search')) {
+            $search = trim($request->search);
+            $query->where(function ($q) use ($search) {
+                $q->where('full_name', 'like', "%{$search}%")
+                  ->orWhere('identification', 'like', "%{$search}%");
+            });
+        }
+
+        $customerDetails = $query->orderBy('full_name')->paginate(15)->withQueryString();
+
+        $routes = Route::active()
+            ->when($user->role_id !== 1, fn ($q) => $q->where('company_id', $user->company_id))
+            ->orderBy('code')
+            ->get();
+
+        return view('customer-details.index', compact('customerDetails', 'routes'));
     }
 
     public function create()
     {
-        $companies = Company::all();
-        return view('customer-details.create', compact('companies'));
+        $user = auth()->user();
+        $companies = $user->role_id === 1 ? Company::all() : Company::where('id', $user->company_id)->get();
+        $routes = Route::active()
+            ->when($user->role_id !== 1, fn ($q) => $q->where('company_id', $user->company_id))
+            ->orderBy('company_id')->orderBy('code')
+            ->get();
+
+        return view('customer-details.create', compact('companies', 'routes'));
     }
 
     public function store(Request $request)
     {
+        $user = auth()->user();
         $validatedData = $request->validate([
             'identification' => 'required|unique:customer_details',
-            'full_name' => 'required',
-            'email' => 'required|email|unique:customer_details',
-            'phone' => 'required',
-            'address' => 'required',
-            'company_id' => auth()->user()->role_id === 1 ? 'required|exists:companies,id' : 'nullable',
+            'full_name'      => 'required|string|max:255',
+            'email'          => 'required|email|unique:customer_details',
+            'phone'          => 'required|string|max:50',
+            'address'        => 'required|string|max:255',
+            'municipality'   => 'nullable|string|max:100',
+            'company_id'     => $user->role_id === 1 ? 'required|exists:companies,id' : 'nullable',
+            'route_id'       => 'nullable|integer|exists:routes,id',
+            'latitude'       => 'nullable|numeric|between:-90,90',
+            'longitude'      => 'nullable|numeric|between:-180,180',
+            'visit_order'    => 'nullable|integer|min:1',
         ]);
 
-        if (auth()->user()->role_id !== 1) {
-            $validatedData['company_id'] = auth()->user()->company_id;
+        if ($user->role_id !== 1) {
+            $validatedData['company_id'] = $user->company_id;
+        }
+
+        foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $day) {
+            $validatedData["visit_{$day}"] = $request->boolean("visit_{$day}");
         }
 
         CustomerDetail::create($validatedData);
@@ -60,7 +87,7 @@ class CustomerDetailController extends Controller
     public function show($id)
     {
         $user = auth()->user();
-        $customerDetail = CustomerDetail::with(['company'])->findOrFail($id);
+        $customerDetail = CustomerDetail::with(['company', 'route'])->findOrFail($id);
         
         if ($user->role_id !== 1 && $customerDetail->company_id !== $user->company_id) abort(403);
         
@@ -75,7 +102,12 @@ class CustomerDetailController extends Controller
         if ($user->role_id !== 1 && $customerDetail->company_id !== $user->company_id) abort(403);
 
         $companies = $user->role_id === 1 ? Company::all() : Company::where('id', $user->company_id)->get();
-        return view('customer-details.edit', compact('customerDetail', 'companies'));
+        $routes = Route::active()
+            ->where('company_id', $customerDetail->company_id)
+            ->orderBy('code')
+            ->get();
+
+        return view('customer-details.edit', compact('customerDetail', 'companies', 'routes'));
     }
 
     public function update(Request $request, $id)
@@ -87,14 +119,23 @@ class CustomerDetailController extends Controller
 
         $validated = $request->validate([
             'identification' => 'required|unique:customer_details,identification,' . $customerDetail->id,
-            'full_name' => 'required',
-            'email' => 'required|email|unique:customer_details,email,' . $customerDetail->id,
-            'phone' => 'required',
-            'address' => 'required',
-            'company_id' => 'required|exists:companies,id',
+            'full_name'      => 'required|string|max:255',
+            'email'          => 'required|email|unique:customer_details,email,' . $customerDetail->id,
+            'phone'          => 'required|string|max:50',
+            'address'        => 'required|string|max:255',
+            'municipality'   => 'nullable|string|max:100',
+            'company_id'     => 'required|exists:companies,id',
+            'route_id'       => 'nullable|integer|exists:routes,id',
+            'latitude'       => 'nullable|numeric|between:-90,90',
+            'longitude'      => 'nullable|numeric|between:-180,180',
+            'visit_order'    => 'nullable|integer|min:1',
         ]);
 
         if ($user->role_id !== 1) $validated['company_id'] = $user->company_id;
+
+        foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $day) {
+            $validated["visit_{$day}"] = $request->boolean("visit_{$day}");
+        }
 
         $customerDetail->update($validated);
 
@@ -125,10 +166,20 @@ class CustomerDetailController extends Controller
         $user = auth()->user();
         $queryValue = $request->input('query');
         
-        $query = CustomerDetail::query();
+        $query = CustomerDetail::with('route:id,code,name');
 
         if ($user && $user->role_id !== 1) {
             $query->where('company_id', $user->company_id);
+        }
+
+        // Filtro opcional por la ruta activa o ruta explícita
+        if ($request->boolean('route_only') || $request->input('filter_route') == 1) {
+            $routeId = $request->input('route_id') ?: ($user?->active_route_id);
+            if ($routeId) {
+                $query->where('route_id', $routeId);
+            }
+        } elseif ($request->filled('route_id')) {
+            $query->where('route_id', $request->input('route_id'));
         }
 
         // Filtro opcional para clientes correspondientes a la visita de hoy
@@ -219,7 +270,19 @@ class CustomerDetailController extends Controller
                         $companyId = auth()->user()->company_id;
                     }
 
-                    $routeId = isset($customer['route_id']) && $customer['route_id'] !== '' ? (int)$customer['route_id'] : 0;
+                    // Resolver ruta por route_code o route_id (compatibilidad Nodo ERP)
+                    $rawRouteCode = $customer['route_code'] ?? ($customer['route_id'] ?? null);
+                    $routeId = 0;
+                    if ($rawRouteCode !== null && $rawRouteCode !== '' && $companyId) {
+                        $matchedRoute = Route::where('company_id', $companyId)
+                            ->where('code', trim((string) $rawRouteCode))
+                            ->first();
+                        if ($matchedRoute) {
+                            $routeId = $matchedRoute->id;
+                        } elseif (is_numeric($rawRouteCode)) {
+                            $routeId = (int) $rawRouteCode;
+                        }
+                    }
 
                     $customerData = [
                         'identification'  => $identification,
@@ -230,6 +293,9 @@ class CustomerDetailController extends Controller
                         'company_id'      => $companyId,
                         'municipality'    => !empty($customer['municipality']) ? trim((string)$customer['municipality']) : null,
                         'route_id'        => $routeId,
+                        'latitude'        => isset($customer['latitude']) && is_numeric($customer['latitude']) ? (float) $customer['latitude'] : null,
+                        'longitude'       => isset($customer['longitude']) && is_numeric($customer['longitude']) ? (float) $customer['longitude'] : null,
+                        'visit_order'     => isset($customer['visit_order']) && is_numeric($customer['visit_order']) ? (int) $customer['visit_order'] : null,
                         'visit_monday'    => filter_var($customer['visit_monday'] ?? false, FILTER_VALIDATE_BOOLEAN),
                         'visit_tuesday'   => filter_var($customer['visit_tuesday'] ?? false, FILTER_VALIDATE_BOOLEAN),
                         'visit_wednesday' => filter_var($customer['visit_wednesday'] ?? false, FILTER_VALIDATE_BOOLEAN),

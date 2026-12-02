@@ -66,4 +66,9 @@ class Company extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    public function routes()
+    {
+        return $this->hasMany(Route::class);
+    }
 }

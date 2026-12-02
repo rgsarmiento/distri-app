@@ -71,6 +71,8 @@
                     </div>
                     @endif
 
+                    @include('customer-details._geo_and_route_fields')
+
                     <div class="flex items-center justify-center md:justify-end mt-4">
                         <x-primary-button type="submit" class="ml-4">
                             {{ __('Crear Cliente') }}

@@ -453,6 +453,22 @@
                 Clientes
             </a>
 
+            <a href="{{ route('routes.map') }}" class="nav-item {{ request()->routeIs('routes.map*') || request()->routeIs('routes.select*') ? 'active' : '' }}">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>
+                </svg>
+                Mapa de Ruta (GPS)
+            </a>
+
+            @if(Auth::user()->role_id === 1 || Auth::user()->role_id === 3)
+            <a href="{{ route('routes.index') }}" class="nav-item {{ request()->routeIs('routes.index') || request()->routeIs('routes.create') || request()->routeIs('routes.edit') ? 'active' : '' }}">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
+                </svg>
+                Administrar Rutas
+            </a>
+            @endif
+
             <div class="sidebar-section-label">Reportes</div>
 
             <a href="{{ route('reports.index') }}" class="nav-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
@@ -541,7 +557,23 @@
             </div>
 
             <!-- Right side -->
-            <div style="display:flex;align-items:center;gap:16px;">
+            <div style="display:flex;align-items:center;gap:14px;">
+                @php
+                    $authUser = Auth::user();
+                    $activeRoute = $authUser->activeRoute;
+                @endphp
+                <a href="{{ route('routes.select') }}"
+                   style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;{{ $activeRoute ? 'background:#EDE9FE;color:#5B21B6;border:1px solid #DDD6FE;' : 'background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;' }}"
+                   title="Cambiar ruta de trabajo activa">
+                    <span>📍</span>
+                    @if($activeRoute)
+                        <span>Ruta: {{ $activeRoute->code }} - {{ $activeRoute->name }}</span>
+                        <span style="font-size:10px;opacity:0.75;">(Cambiar)</span>
+                    @else
+                        <span>Seleccionar Ruta</span>
+                    @endif
+                </a>
+
                 <!-- Notificación de alerta si hay clientes inactivos -->
                 @if(isset($inactiveCustomers) && $inactiveCustomers->count() > 0)
                 <a href="{{ route('dashboard') }}#inactive-customers"

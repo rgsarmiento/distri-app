@@ -106,7 +106,9 @@ class OrderController extends Controller
             $q->where('company_id', $companyId);
         })->get();
 
-        return view('orders.create', compact('products', 'customers'));
+        $activeRoute = $user->activeRoute;
+
+        return view('orders.create', compact('products', 'customers', 'activeRoute'));
     }
 
     public function store(Request $request)
@@ -142,7 +144,7 @@ class OrderController extends Controller
             $order->company_id   = $companyId;
             $order->user_id      = $user->id;
             $order->customer_id  = $customer->id;
-            $order->route_id     = $request->route_id ?: $customer->route_id;
+            $order->route_id     = $request->route_id ?: ($user->active_route_id ?: $customer->route_id);
             $order->payment_term = $request->payment_term ?: Order::PAYMENT_CONTADO;
             $order->status       = $targetStatus === Order::STATUS_FACTURADO ? Order::STATUS_CRUDO : $targetStatus;
             $order->observations = $request->observations;
@@ -383,17 +385,23 @@ class OrderController extends Controller
             $query->where('orders.created_at', '<=', trim($to) . ' 23:59:59');
         }
 
-        // ── 3. Parámetros opcionales adicionales (user_id, route_id) ─────────
+        // ── 3. Parámetros opcionales adicionales (user_id, route_id, route_code) ──
         if ($request->filled('user_id')) {
             $query->where('orders.user_id', $request->query('user_id'));
         }
         if ($request->filled('route_id')) {
             $query->where('orders.route_id', $request->query('route_id'));
         }
+        if ($request->filled('route_code')) {
+            $routeCode = trim((string) $request->query('route_code'));
+            $query->whereHas('route', fn ($rq) => $rq->where('code', $routeCode));
+        }
 
         // ── 4. Eager Loading estricto sin problema N+1 ──────────────────────
         $orders = $query->with([
-            'customer:id,full_name,identification,address,phone,route_id,discount_rate',
+            'customer:id,full_name,identification,address,phone,route_id,latitude,longitude,discount_rate',
+            'route:id,company_id,code,name',
+            'customer.route:id,company_id,code,name',
             'user:id,name,email',
             'separator:id,name',
             'reviewer:id,name',
@@ -428,6 +436,9 @@ class OrderController extends Controller
                 'name' => $order->debugger->name,
             ] : null;
 
+            $customerRoute = $order->customer?->route;
+            $effectiveRoute = $order->route ?? $customerRoute;
+
             return [
                 'document'      => $order->id,
                 'creation_date' => $order->created_at ? $order->created_at->format('Y-m-d H:i:s') : null,
@@ -437,7 +448,14 @@ class OrderController extends Controller
                 'total_tax'     => number_format((float) $order->total_tax, 2, '.', ''),
                 'observations'  => $order->observations ?: '',
                 'company_id'    => $order->company_id,
-                'route_id'      => $order->route_id,
+                // Devuelve el código de ruta para empatar directamente con Nodo ERP
+                'route_id'      => $effectiveRoute ? $effectiveRoute->code : ($order->route_id ?: null),
+                'route_code'    => $effectiveRoute?->code,
+                'route'         => $effectiveRoute ? [
+                    'id'   => $effectiveRoute->id,
+                    'code' => $effectiveRoute->code,
+                    'name' => $effectiveRoute->name,
+                ] : null,
                 'payment_term'  => $order->payment_term ?: Order::PAYMENT_CONTADO,
                 'customer'      => [
                     'id'             => $order->customer->id ?? null,
@@ -445,7 +463,9 @@ class OrderController extends Controller
                     'name'           => $order->customer->full_name ?? '',
                     'address'        => $order->customer->address ?? '',
                     'phone'          => $order->customer->phone ?? '',
-                    'route_id'       => $order->customer->route_id ?? null,
+                    'route_id'       => $customerRoute ? $customerRoute->code : ($order->customer->route_id ?? null),
+                    'latitude'       => $order->customer->latitude ?? null,
+                    'longitude'      => $order->customer->longitude ?? null,
                     'discount_rate'  => (float) ($order->customer->discount_rate ?? 0),
                 ],
                 'user'          => [

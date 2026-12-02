@@ -21,7 +21,8 @@ class User extends Authenticatable
         'email',
         'password',
         'role_id',
-        'company_id'
+        'company_id',
+        'active_route_id',
     ];
 
     /**
@@ -54,6 +55,11 @@ class User extends Authenticatable
     public function company()
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function activeRoute()
+    {
+        return $this->belongsTo(Route::class, 'active_route_id');
     }
 
     public function assignedCustomers()

@@ -21,6 +21,9 @@ class CustomerDetail extends Model
         'company_id',
         'municipality',
         'route_id',
+        'latitude',
+        'longitude',
+        'visit_order',
         'visit_monday',
         'visit_tuesday',
         'visit_wednesday',
@@ -44,7 +47,21 @@ class CustomerDetail extends Model
         'visit_sunday'    => 'boolean',
         'web_access'      => 'boolean',
         'discount_rate'   => 'decimal:2',
+        'latitude'        => 'float',
+        'longitude'       => 'float',
+        'visit_order'     => 'integer',
     ];
+
+    public function route()
+    {
+        return $this->belongsTo(Route::class, 'route_id');
+    }
+
+    public function hasCoordinates(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null
+            && (float) $this->latitude !== 0.0 && (float) $this->longitude !== 0.0;
+    }
 
     public function company()
     {

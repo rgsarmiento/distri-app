@@ -1,0 +1,235 @@
+<?php
+
+use App\Models\Company;
+use App\Models\CustomerDetail;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\Route;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+uses(DatabaseTransactions::class);
+
+function setupRouteFixture(): array {
+    \Illuminate\Support\Facades\DB::table('roles')->insertOrIgnore([
+        ['id' => 1, 'name' => 'Admin'],
+        ['id' => 2, 'name' => 'Distribuidor'],
+        ['id' => 3, 'name' => 'Supervisor'],
+    ]);
+
+    $company = Company::create([
+        'nit'          => '900' . rand(100000, 999999),
+        'name'         => 'Empresa Rutas ' . Str::random(4),
+        'phone'        => '3001112233',
+        'address'      => 'Calle 10',
+        'department'   => 'Valle',
+        'municipality' => 'Cali',
+        'alert_days'   => 3,
+    ]);
+
+    $otherCompany = Company::create([
+        'nit'          => '900' . rand(100000, 999999),
+        'name'         => 'Otra Empresa ' . Str::random(4),
+        'phone'        => '3004445566',
+        'address'      => 'Calle 20',
+        'department'   => 'Valle',
+        'municipality' => 'Cali',
+        'alert_days'   => 3,
+    ]);
+
+    $supervisor = User::create([
+        'name'       => 'Supervisor Ruta',
+        'email'      => 'sup_r_' . Str::random(5) . '@example.com',
+        'password'   => Hash::make('secret123'),
+        'company_id' => $company->id,
+        'role_id'    => 3,
+    ]);
+
+    $seller = User::create([
+        'name'       => 'Vendedor Ruta',
+        'email'      => 'vend_r_' . Str::random(5) . '@example.com',
+        'password'   => Hash::make('secret123'),
+        'company_id' => $company->id,
+        'role_id'    => 2,
+    ]);
+
+    return compact('company', 'otherCompany', 'supervisor', 'seller');
+}
+
+test('supervisor can create routes for their company with unique code per company', function () {
+    extract(setupRouteFixture());
+
+    $res = $this->actingAs($supervisor)->post('/routes', [
+        'code'        => '101',
+        'name'        => 'Ruta Norte',
+        'description' => 'Zona industrial norte',
+        'is_active'   => '1',
+    ]);
+    $res->assertRedirect(route('routes.index'));
+
+    $route = Route::where('company_id', $company->id)->where('code', '101')->first();
+    expect($route)->not->toBeNull();
+    expect($route->name)->toBe('Ruta Norte');
+
+    // Duplicate code in same company fails validation
+    $dupRes = $this->actingAs($supervisor)->post('/routes', [
+        'code' => '101',
+        'name' => 'Duplicada',
+    ]);
+    $dupRes->assertSessionHasErrors('code');
+
+    // Same code in another company is allowed
+    $otherRoute = Route::create([
+        'company_id' => $otherCompany->id,
+        'code'       => '101',
+        'name'       => 'Ruta 101 Otra Empresa',
+        'is_active'  => true,
+    ]);
+    expect($otherRoute->id)->not->toBe($route->id);
+});
+
+test('user is prompted to select route on login when company has active routes and can switch anytime', function () {
+    extract(setupRouteFixture());
+
+    // Without active routes: goes to dashboard
+    $loginNoRoutes = $this->post('/login', [
+        'email'    => $seller->email,
+        'password' => 'secret123',
+    ]);
+    $loginNoRoutes->assertRedirect(route('dashboard', absolute: false));
+    $this->post('/logout');
+
+    // Create active routes for company
+    $r1 = Route::create(['company_id' => $company->id, 'code' => 'R1', 'name' => 'Ruta 1', 'is_active' => true]);
+    $r2 = Route::create(['company_id' => $company->id, 'code' => 'R2', 'name' => 'Ruta 2', 'is_active' => true]);
+    $otherRoute = Route::create(['company_id' => $otherCompany->id, 'code' => 'R99', 'name' => 'Ajena', 'is_active' => true]);
+
+    // Login redirects to route selector
+    $loginWithRoutes = $this->post('/login', [
+        'email'    => $seller->email,
+        'password' => 'secret123',
+    ]);
+    $loginWithRoutes->assertRedirect(route('routes.select'));
+
+    // Select R1
+    $this->actingAs($seller)->post('/select-route', ['route_id' => $r1->id])
+        ->assertRedirect(route('dashboard'));
+    $seller->refresh();
+    expect($seller->active_route_id)->toBe($r1->id);
+
+    // Switch anytime to R2
+    $this->actingAs($seller)->post('/select-route', ['route_id' => $r2->id])
+        ->assertRedirect(route('dashboard'));
+    $seller->refresh();
+    expect($seller->active_route_id)->toBe($r2->id);
+
+    // Cannot select another company's route
+    $this->actingAs($seller)->post('/select-route', ['route_id' => $otherRoute->id])
+        ->assertStatus(403);
+});
+
+test('orders use selected active route and search API returns route code in route_id', function () {
+    extract(setupRouteFixture());
+
+    $route = Route::create([
+        'company_id' => $company->id,
+        'code'       => '205',
+        'name'       => 'Ruta Sur 205',
+        'is_active'  => true,
+    ]);
+
+    $seller->update(['active_route_id' => $route->id]);
+
+    $customer = CustomerDetail::create([
+        'company_id'     => $company->id,
+        'full_name'      => 'Tienda La Esquina',
+        'identification' => '777' . rand(100000, 999999),
+        'email'          => 'tienda_' . Str::random(5) . '@example.com',
+        'address'        => 'Cra 5 # 10-20',
+        'phone'          => '3009998877',
+        'route_id'       => $route->id,
+        'latitude'       => 3.4516467,
+        'longitude'      => -76.5319854,
+        'visit_order'    => 1,
+    ]);
+
+    $product = Product::create([
+        'company_id'   => $company->id,
+        'code'         => 'PR_R_' . Str::random(4),
+        'name'         => 'Producto Ruta',
+        'base_price'   => 5000,
+        'base_price_1' => 5000,
+        'tax_rate'     => 0,
+        'stock'        => 100,
+        'is_active'    => true,
+    ]);
+
+    // Filter customer search by active route
+    $searchCustRes = $this->actingAs($seller)->getJson('/customers/search?route_only=1');
+    $searchCustRes->assertStatus(200);
+    expect(collect($searchCustRes->json())->pluck('id'))->toContain($customer->id);
+
+    // Create order without explicitly sending route_id -> takes active_route_id from seller
+    $createRes = $this->actingAs($seller)->post('/orders', [
+        'customer_id' => $customer->id,
+        'products'    => [$product->id],
+        'quantities'  => [2],
+        'base_prices' => [5000],
+    ]);
+    $createRes->assertRedirect(route('orders.index'));
+
+    $order = Order::where('company_id', $company->id)->latest('id')->first();
+    expect($order->route_id)->toBe($route->id);
+
+    // Query API orders/search -> route_id must return the route CODE ("205")
+    $apiRes = $this->getJson("/api/orders/search/{$company->id}/TODOS");
+    $apiRes->assertStatus(200);
+
+    $item = collect($apiRes->json())->firstWhere('document', $order->id);
+    expect($item)->not->toBeNull();
+    expect($item['route_id'])->toBe('205');
+    expect($item['route_code'])->toBe('205');
+    expect($item['route']['id'])->toBe($route->id);
+    expect($item['route']['code'])->toBe('205');
+    expect($item['route']['name'])->toBe('Ruta Sur 205');
+    expect($item['customer']['route_id'])->toBe('205');
+    expect((float) $item['customer']['latitude'])->toEqual(3.4516467);
+    expect((float) $item['customer']['longitude'])->toEqual(-76.5319854);
+});
+
+test('route map generates Google Maps multi-stop segments and Waze navigation links', function () {
+    extract(setupRouteFixture());
+
+    $route = Route::create([
+        'company_id' => $company->id,
+        'code'       => '301',
+        'name'       => 'Ruta Centro GPS',
+        'is_active'  => true,
+    ]);
+
+    // Create 12 geolocated customers to test multi-segment (>10 stops) Google Maps links
+    for ($i = 1; $i <= 12; $i++) {
+        CustomerDetail::create([
+            'company_id'     => $company->id,
+            'full_name'      => "Cliente GPS {$i}",
+            'identification' => "666{$i}" . rand(1000, 9999),
+            'email'          => "gps{$i}_" . Str::random(4) . "@example.com",
+            'address'        => "Calle {$i}",
+            'phone'          => '3001110000',
+            'route_id'       => $route->id,
+            'latitude'       => 3.45 + ($i * 0.001),
+            'longitude'      => -76.53 - ($i * 0.001),
+            'visit_order'    => $i,
+        ]);
+    }
+
+    $res = $this->actingAs($seller)->get("/routes/{$route->id}/map");
+    $res->assertStatus(200)
+        ->assertSee('Ruta Centro GPS')
+        ->assertSee('Tramo 1: #1-10')
+        ->assertSee('Tramo 2: #11-12')
+        ->assertSee('https://waze.com/ul?ll=')
+        ->assertSee('https://www.google.com/maps/dir/?api=1');
+});

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\Route;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -27,6 +28,17 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $request->session()->regenerate();
+
+        $user = Auth::user();
+        if ($user && $user->company_id) {
+            $hasActiveRoutes = Route::where('company_id', $user->company_id)
+                ->where('is_active', true)
+                ->exists();
+
+            if ($hasActiveRoutes) {
+                return redirect()->route('routes.select');
+            }
+        }
 
         return redirect()->intended(route('dashboard', absolute: false));
     }
