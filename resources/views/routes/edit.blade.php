@@ -23,8 +23,8 @@
             <div style="display:grid;grid-template-columns:180px 1fr;gap:16px;margin-bottom:18px;" class="grid-cols-mobile-1">
                 <div>
                     <label class="form-label">Código de Ruta (Nodo) *</label>
-                    <input type="text" name="code" class="form-input" value="{{ old('code', $route->code) }}" required>
-                    <div style="font-size:11px;color:#6B7280;margin-top:4px;">Código devuelto en <code>/api/orders/search</code>.</div>
+                    <input type="number" name="code" min="1" step="1" class="form-input" value="{{ old('code', $route->code) }}" required>
+                    <div style="font-size:11px;color:#6B7280;margin-top:4px;">Solo números enteros (único por empresa).</div>
                     <x-input-error :messages="$errors->get('code')" class="mt-1" />
                 </div>
 

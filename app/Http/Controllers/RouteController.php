@@ -71,24 +71,11 @@ class RouteController extends Controller
             ? (int) $request->input('company_id')
             : (int) $user->company_id;
 
-        $validated = $request->validate([
-            'company_id'  => $user->role_id === 1 ? 'required|exists:companies,id' : 'nullable',
-            'code'        => [
-                'required',
-                'string',
-                'max:50',
-                Rule::unique('routes', 'code')->where(fn ($q) => $q->where('company_id', $companyId)),
-            ],
-            'name'        => 'required|string|max:150',
-            'description' => 'nullable|string|max:500',
-            'is_active'   => 'nullable|boolean',
-        ], [
-            'code.unique' => 'Ya existe una ruta con ese código en esta empresa.',
-        ]);
+        $validated = $this->validateRoute($request, $companyId);
 
         Route::create([
             'company_id'  => $companyId,
-            'code'        => trim($validated['code']),
+            'code'        => (string) $validated['code'],
             'name'        => trim($validated['name']),
             'description' => $validated['description'] ?? null,
             'is_active'   => $request->has('is_active') ? $request->boolean('is_active') : true,
@@ -129,26 +116,11 @@ class RouteController extends Controller
             ? (int) $request->input('company_id', $route->company_id)
             : (int) $user->company_id;
 
-        $validated = $request->validate([
-            'company_id'  => $user->role_id === 1 ? 'required|exists:companies,id' : 'nullable',
-            'code'        => [
-                'required',
-                'string',
-                'max:50',
-                Rule::unique('routes', 'code')
-                    ->where(fn ($q) => $q->where('company_id', $companyId))
-                    ->ignore($route->id),
-            ],
-            'name'        => 'required|string|max:150',
-            'description' => 'nullable|string|max:500',
-            'is_active'   => 'nullable|boolean',
-        ], [
-            'code.unique' => 'Ya existe otra ruta con ese código en esta empresa.',
-        ]);
+        $validated = $this->validateRoute($request, $companyId, $route->id);
 
         $route->update([
             'company_id'  => $companyId,
-            'code'        => trim($validated['code']),
+            'code'        => (string) $validated['code'],
             'name'        => trim($validated['name']),
             'description' => $validated['description'] ?? null,
             'is_active'   => $request->boolean('is_active'),
@@ -156,6 +128,40 @@ class RouteController extends Controller
 
         $this->flashNotification('success', 'Ruta Actualizada', 'Los cambios en la ruta han sido guardados.');
         return redirect()->route('routes.index');
+    }
+
+    /**
+     * Valida los datos de una ruta asegurando código numérico entero y único por empresa.
+     */
+    private function validateRoute(Request $request, int $companyId, ?int $ignoreRouteId = null): array
+    {
+        $rawCode = trim((string) $request->input('code', ''));
+        if ($rawCode !== '' && ctype_digit($rawCode)) {
+            // Normalizar ceros a la izquierda (ej: "01" -> "1") para evitar colisión numérica en Nodo ERP
+            $request->merge(['code' => (string) (int) $rawCode]);
+        }
+
+        $uniqueRule = Rule::unique('routes', 'code')
+            ->where(fn ($q) => $q->where('company_id', $companyId));
+
+        if ($ignoreRouteId !== null) {
+            $uniqueRule->ignore($ignoreRouteId);
+        }
+
+        $user = Auth::user();
+
+        return $request->validate([
+            'company_id'  => $user->role_id === 1 ? 'required|exists:companies,id' : 'nullable',
+            'code'        => ['required', 'integer', 'min:1', 'max:2147483647', $uniqueRule],
+            'name'        => 'required|string|max:150',
+            'description' => 'nullable|string|max:500',
+            'is_active'   => 'nullable|boolean',
+        ], [
+            'code.integer' => 'El código de la ruta debe ser estrictamente un número entero (sin letras ni símbolos) para compatibilidad con Nodo ERP.',
+            'code.min'     => 'El código de la ruta debe ser un número mayor o igual a 1.',
+            'code.max'     => 'El código de la ruta excede el límite numérico permitido.',
+            'code.unique'  => 'Ya existe una ruta con ese código en esta empresa.',
+        ]);
     }
 
     /**

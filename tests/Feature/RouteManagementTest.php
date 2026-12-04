@@ -58,11 +58,20 @@ function setupRouteFixture(): array {
     return compact('company', 'otherCompany', 'supervisor', 'seller');
 }
 
-test('supervisor can create routes for their company with unique code per company', function () {
+test('supervisor can create routes for their company only with unique numeric integer codes per company', function () {
     extract(setupRouteFixture());
 
+    // Reject non-numeric or invalid integer codes
+    foreach (['R-01', 'NORTE', '12.5', '0', '-3'] as $invalidCode) {
+        $badRes = $this->actingAs($supervisor)->post('/routes', [
+            'code' => $invalidCode,
+            'name' => 'Ruta Invalida',
+        ]);
+        $badRes->assertSessionHasErrors('code');
+    }
+
     $res = $this->actingAs($supervisor)->post('/routes', [
-        'code'        => '101',
+        'code'        => '0101', // Leading zero normalizes to '101'
         'name'        => 'Ruta Norte',
         'description' => 'Zona industrial norte',
         'is_active'   => '1',
@@ -73,12 +82,30 @@ test('supervisor can create routes for their company with unique code per compan
     expect($route)->not->toBeNull();
     expect($route->name)->toBe('Ruta Norte');
 
-    // Duplicate code in same company fails validation
+    // Duplicate code in same company fails validation (both '101' and '00101')
     $dupRes = $this->actingAs($supervisor)->post('/routes', [
         'code' => '101',
         'name' => 'Duplicada',
     ]);
     $dupRes->assertSessionHasErrors('code');
+
+    // Create second valid route and verify update rejects duplicate or non-numeric code
+    $this->actingAs($supervisor)->post('/routes', [
+        'code' => '102',
+        'name' => 'Ruta Sur',
+    ])->assertRedirect(route('routes.index'));
+
+    $route2 = Route::where('company_id', $company->id)->where('code', '102')->first();
+
+    $this->actingAs($supervisor)->put("/routes/{$route2->id}", [
+        'code' => '101',
+        'name' => 'Intento Duplicado',
+    ])->assertSessionHasErrors('code');
+
+    $this->actingAs($supervisor)->put("/routes/{$route2->id}", [
+        'code' => 'ABC',
+        'name' => 'Intento Texto',
+    ])->assertSessionHasErrors('code');
 
     // Same code in another company is allowed
     $otherRoute = Route::create([
@@ -102,9 +129,9 @@ test('user is prompted to select route on login when company has active routes a
     $this->post('/logout');
 
     // Create active routes for company
-    $r1 = Route::create(['company_id' => $company->id, 'code' => 'R1', 'name' => 'Ruta 1', 'is_active' => true]);
-    $r2 = Route::create(['company_id' => $company->id, 'code' => 'R2', 'name' => 'Ruta 2', 'is_active' => true]);
-    $otherRoute = Route::create(['company_id' => $otherCompany->id, 'code' => 'R99', 'name' => 'Ajena', 'is_active' => true]);
+    $r1 = Route::create(['company_id' => $company->id, 'code' => '1', 'name' => 'Ruta 1', 'is_active' => true]);
+    $r2 = Route::create(['company_id' => $company->id, 'code' => '2', 'name' => 'Ruta 2', 'is_active' => true]);
+    $otherRoute = Route::create(['company_id' => $otherCompany->id, 'code' => '99', 'name' => 'Ajena', 'is_active' => true]);
 
     // Login redirects to route selector
     $loginWithRoutes = $this->post('/login', [

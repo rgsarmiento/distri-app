@@ -23,8 +23,8 @@
             <div style="display:grid;grid-template-columns:180px 1fr;gap:16px;margin-bottom:18px;" class="grid-cols-mobile-1">
                 <div>
                     <label class="form-label">Código de Ruta (Nodo) *</label>
-                    <input type="text" name="code" class="form-input" value="{{ old('code') }}" placeholder="Ej: 101 o R-01" required>
-                    <div style="font-size:11px;color:#6B7280;margin-top:4px;">Debe coincidir con el código en Nodo ERP.</div>
+                    <input type="number" name="code" min="1" step="1" class="form-input" value="{{ old('code') }}" placeholder="Ej: 1, 10, 101" required>
+                    <div style="font-size:11px;color:#6B7280;margin-top:4px;">Solo números enteros (sin repetir en la empresa).</div>
                     <x-input-error :messages="$errors->get('code')" class="mt-1" />
                 </div>
 
