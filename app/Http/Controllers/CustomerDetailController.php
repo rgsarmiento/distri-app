@@ -273,7 +273,7 @@ class CustomerDetailController extends Controller
                     // Resolver ruta por route_code o route_id (compatibilidad Nodo ERP)
                     $rawRouteCode = $customer['route_code'] ?? ($customer['route_id'] ?? null);
                     $routeId = 0;
-                    if ($rawRouteCode !== null && $rawRouteCode !== '' && $companyId) {
+                    if ($rawRouteCode !== null && $rawRouteCode !== '' && (string) $rawRouteCode !== '0' && $companyId) {
                         $matchedRoute = Route::where('company_id', $companyId)
                             ->where('code', trim((string) $rawRouteCode))
                             ->first();
@@ -284,18 +284,17 @@ class CustomerDetailController extends Controller
                         }
                     }
 
+                    $trimmedName = trim((string)($customer['full_name'] ?? ''));
+
                     $customerData = [
                         'identification'  => $identification,
-                        'full_name'       => trim((string)($customer['full_name'] ?? 'Cliente Sin Nombre')),
+                        'full_name'       => $trimmedName !== '' ? $trimmedName : 'Cliente Sin Nombre',
                         'email'           => !empty($customer['email']) ? trim((string)$customer['email']) : ($identification . '@cliente.local'),
                         'phone'           => !empty($customer['phone']) ? trim((string)$customer['phone']) : '-',
                         'address'         => !empty($customer['address']) ? trim((string)$customer['address']) : '-',
                         'company_id'      => $companyId,
                         'municipality'    => !empty($customer['municipality']) ? trim((string)$customer['municipality']) : null,
                         'route_id'        => $routeId,
-                        'latitude'        => isset($customer['latitude']) && is_numeric($customer['latitude']) ? (float) $customer['latitude'] : null,
-                        'longitude'       => isset($customer['longitude']) && is_numeric($customer['longitude']) ? (float) $customer['longitude'] : null,
-                        'visit_order'     => isset($customer['visit_order']) && is_numeric($customer['visit_order']) ? (int) $customer['visit_order'] : null,
                         'visit_monday'    => filter_var($customer['visit_monday'] ?? false, FILTER_VALIDATE_BOOLEAN),
                         'visit_tuesday'   => filter_var($customer['visit_tuesday'] ?? false, FILTER_VALIDATE_BOOLEAN),
                         'visit_wednesday' => filter_var($customer['visit_wednesday'] ?? false, FILTER_VALIDATE_BOOLEAN),
@@ -308,6 +307,17 @@ class CustomerDetailController extends Controller
                         'discount_rate'   => (float) ($customer['discount_rate'] ?? 0),
                         'updated_at'      => now(),
                     ];
+
+                    // Solo actualizar geolocalización si se envía explícitamente (preserva GPS capturado en web/móvil)
+                    if (isset($customer['latitude']) && is_numeric($customer['latitude'])) {
+                        $customerData['latitude'] = (float) $customer['latitude'];
+                    }
+                    if (isset($customer['longitude']) && is_numeric($customer['longitude'])) {
+                        $customerData['longitude'] = (float) $customer['longitude'];
+                    }
+                    if (isset($customer['visit_order']) && is_numeric($customer['visit_order'])) {
+                        $customerData['visit_order'] = (int) $customer['visit_order'];
+                    }
 
                     if (!empty($customer['web_password'])) {
                         $customerData['web_password'] = bcrypt($customer['web_password']);

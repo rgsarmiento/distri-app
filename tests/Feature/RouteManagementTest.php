@@ -349,4 +349,66 @@ test('creating order without active route redirects to route selection and hides
         ->assertDontSee('name="payment_term"', false);
 });
 
+test('customer sync resolves route_id by code and preserves existing GPS coordinates when omitted', function () {
+    extract(setupRouteFixture());
+
+    $route = Route::create([
+        'company_id' => $company->id,
+        'code'       => '15',
+        'name'       => 'Ruta Quince',
+        'is_active'  => true,
+    ]);
+
+    // Creamos el cliente inicialmente con GPS desde la web
+    $customer = CustomerDetail::create([
+        'company_id'     => $company->id,
+        'identification' => 'SYNC_CUST_1',
+        'full_name'      => 'Cliente GPS Guardado',
+        'email'          => 'sync1@example.com',
+        'phone'          => '3001112233',
+        'address'        => 'Calle 1',
+        'route_id'       => $route->id,
+        'latitude'       => 3.4516467,
+        'longitude'      => -76.5319854,
+        'visit_order'    => 2,
+    ]);
+
+    // Simulamos transmisión desde Nodo ERP (con el mismo payload que CreateClientesAsync)
+    $res = $this->postJson('/api/customer-details/create-customers', [
+        'customers' => [
+            [
+                'identification'  => 'SYNC_CUST_1',
+                'full_name'       => 'Cliente GPS Actualizado ',
+                'email'           => 'sync1@example.com',
+                'phone'           => '3009998877',
+                'address'         => 'Calle 2',
+                'company_id'      => $company->id,
+                'route_id'        => 15, // Código de la ruta en Nodo ERP
+                'visit_monday'    => true,
+                'visit_tuesday'   => false,
+                'visit_wednesday' => false,
+                'visit_thursday'  => false,
+                'visit_friday'    => false,
+                'visit_saturday'  => false,
+                'visit_sunday'    => false,
+                'web_access'      => true,
+                'web_user'        => 'SYNC_CUST_1',
+                'web_password'    => '',
+                'discount_rate'   => 5,
+            ],
+        ],
+    ]);
+
+    $res->assertStatus(200)->assertJson(['status' => true]);
+
+    $customer->refresh();
+    expect($customer->full_name)->toBe('Cliente GPS Actualizado');
+    expect((int) $customer->route_id)->toBe($route->id);
+    // Las coordenadas y orden de visita deben conservarse intactos
+    expect((float) $customer->latitude)->toEqual(3.4516467);
+    expect((float) $customer->longitude)->toEqual(-76.5319854);
+    expect((int) $customer->visit_order)->toBe(2);
+});
+
+
 
