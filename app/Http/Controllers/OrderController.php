@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\CustomerDetail;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Route as DeliveryRoute;
 use App\Models\User;
 use App\Services\OrderSubstitutionService;
 use Illuminate\Http\Request;
@@ -97,6 +98,19 @@ class OrderController extends Controller
     {
         $user = Auth::user();
         $companyId = $user->company_id;
+        $activeRoute = $user->activeRoute;
+
+        // Si el usuario no tiene una ruta activa seleccionada y hay rutas disponibles, redirigir a selección de ruta
+        if (!$activeRoute) {
+            $hasAvailableRoutes = $user->role_id === 1
+                ? DeliveryRoute::active()->when($companyId, fn($q) => $q->where('company_id', $companyId))->exists()
+                : ($companyId && DeliveryRoute::active()->where('company_id', $companyId)->exists());
+
+            if ($hasAvailableRoutes) {
+                $this->flashNotification('error', 'Ruta Requerida', 'Debes seleccionar una ruta antes de crear una nueva orden.');
+                return redirect()->route('routes.select', ['redirect_to' => route('orders.create', [], false)]);
+            }
+        }
 
         $products = Product::active()->when($companyId && $user->role_id !== 1, function ($q) use ($companyId) {
             $q->where('company_id', $companyId);
@@ -105,8 +119,6 @@ class OrderController extends Controller
         $customers = CustomerDetail::when($companyId && $user->role_id !== 1, function ($q) use ($companyId) {
             $q->where('company_id', $companyId);
         })->get();
-
-        $activeRoute = $user->activeRoute;
 
         return view('orders.create', compact('products', 'customers', 'activeRoute'));
     }

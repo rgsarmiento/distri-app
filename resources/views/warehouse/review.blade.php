@@ -50,7 +50,7 @@
                 <div style="font-size:12px; color:#9CA3AF; text-transform:uppercase; font-weight:700;">Preventista / Vendedor</div>
                 <div style="font-size:15px; font-weight:600; color:#1E1B2E; margin-top:2px;">{{ $order->user->name ?? 'N/A' }}</div>
                 <div style="font-size:12px; color:#6B7280;">Fecha Pedido: {{ $order->created_at->format('d/m/Y g:i A') }}</div>
-                <div style="font-size:12px; color:#6B7280;">Ruta: R-{{ $order->route_id ?: ($order->customer->route_id ?: '0') }} | Pago: <strong>{{ $order->payment_term ?: 'CONTADO' }}</strong></div>
+                <div style="font-size:12px; color:#6B7280;">Ruta: <strong>{{ $order->route ? "[{$order->route->code}] {$order->route->name}" : 'R-' . ($order->route_id ?: ($order->customer->route_id ?: '0')) }}</strong></div>
             </div>
 
             <div>

@@ -230,7 +230,10 @@ class RouteController extends Controller
         $this->flashNotification('success', 'Ruta Activa Seleccionada', "Ruta actual: [{$route->code}] {$route->name}");
 
         $redirectTo = $request->input('redirect_to');
-        if ($redirectTo && str_starts_with($redirectTo, url('/'))) {
+        if ($redirectTo && (
+            str_starts_with($redirectTo, url('/'))
+            || (str_starts_with($redirectTo, '/') && !str_starts_with($redirectTo, '//'))
+        )) {
             return redirect()->to($redirectTo);
         }
 

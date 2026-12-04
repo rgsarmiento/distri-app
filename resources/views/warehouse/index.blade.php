@@ -62,7 +62,6 @@
                         <th>Cliente</th>
                         <th>Preventista</th>
                         <th style="text-align:center;">Ruta</th>
-                        <th style="text-align:center;">Pago</th>
                         <th style="text-align:right;">Total</th>
                         <th style="text-align:center;">Estado Actual</th>
                         <th style="text-align:center;">Acción</th>
@@ -92,12 +91,7 @@
                         <td style="font-size:13px; color:#4B5563;">{{ $order->user->name ?? 'N/A' }}</td>
                         <td style="text-align:center;">
                             <span style="background:#F3F4F6; padding:3px 8px; border-radius:4px; font-size:11px; font-weight:bold;">
-                                R-{{ $order->route_id ?: ($order->customer->route_id ?: '0') }}
-                            </span>
-                        </td>
-                        <td style="text-align:center;">
-                            <span style="font-size:11px; font-weight:bold; color:{{ $order->payment_term === 'CREDITO' ? '#DC2626' : '#059669' }};">
-                                {{ $order->payment_term ?: 'CONTADO' }}
+                                {{ $order->route ? "[{$order->route->code}] {$order->route->name}" : 'R-' . ($order->route_id ?: ($order->customer->route_id ?: '0')) }}
                             </span>
                         </td>
                         <td style="text-align:right; font-weight:700; color:#1E1B2E;">${{ number_format($order->total, 0, ',', '.') }}</td>
@@ -114,7 +108,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="9" style="text-align:center; padding:48px; color:#9CA3AF;">
+                        <td colspan="8" style="text-align:center; padding:48px; color:#9CA3AF;">
                             <div style="font-size:32px; margin-bottom:8px;">📦</div>
                             <div style="font-size:15px; font-weight:600; color:#4B5563;">No hay pedidos en este estado en bodega</div>
                             <div style="font-size:13px; margin-top:4px;">Selecciona otro filtro arriba para revisar otros estados.</div>

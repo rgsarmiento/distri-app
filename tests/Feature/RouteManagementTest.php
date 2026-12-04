@@ -321,3 +321,32 @@ test('ERP API endpoint /api/routes/store creates, updates, and validates numeric
     expect($codes)->toBe(['1', '2', '10']);
 });
 
+test('creating order without active route redirects to route selection and hides payment_term', function () {
+    extract(setupRouteFixture());
+
+    $route = Route::create([
+        'company_id' => $company->id,
+        'code'       => '7',
+        'name'       => 'Ruta Siete',
+        'is_active'  => true,
+    ]);
+
+    // Sin ruta seleccionada: /orders/create redirige a /select-route con redirect_to=/orders/create
+    $res = $this->actingAs($seller)->get('/orders/create');
+    $res->assertRedirect(route('routes.select', ['redirect_to' => '/orders/create']));
+
+    // Al seleccionar la ruta con redirect_to, vuelve a /orders/create
+    $selectRes = $this->actingAs($seller)->post('/select-route', [
+        'route_id'    => $route->id,
+        'redirect_to' => '/orders/create',
+    ]);
+    $selectRes->assertRedirect('/orders/create');
+
+    // Con ruta seleccionada: carga orders.create y no muestra Condición de Pago
+    $createView = $this->actingAs($seller->fresh())->get('/orders/create');
+    $createView->assertStatus(200)
+        ->assertDontSee('Condición de Pago')
+        ->assertDontSee('name="payment_term"', false);
+});
+
+

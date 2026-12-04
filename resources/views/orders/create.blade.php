@@ -55,15 +55,7 @@
                             </div>
                         </div>
 
-                        <div style="width:160px;">
-                            <label class="form-label" style="font-size:11px; margin-bottom:4px;">Condición de Pago</label>
-                            <select name="payment_term" id="payment_term" class="form-input" style="padding:8px 10px; font-size:13px;">
-                                <option value="CONTADO" selected>CONTADO</option>
-                                <option value="CREDITO">CRÉDITO</option>
-                            </select>
-                        </div>
-
-                        <button type="button" onclick="confirmResetOrder()" class="btn-secondary" style="background:#FFEBEB; color:#EF4444; border:1px solid #FFD1D1; padding:10px 16px; margin-top:20px;">
+                        <button type="button" onclick="confirmResetOrder()" class="btn-secondary" style="background:#FFEBEB; color:#EF4444; border:1px solid #FFD1D1; padding:10px 16px;">
                             🗑️ Borrar
                         </button>
                     </div>

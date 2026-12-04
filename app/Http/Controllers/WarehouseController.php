@@ -19,6 +19,7 @@ class WarehouseController extends Controller
 
         $query = Order::with([
             'customer:id,full_name,identification,address,phone,route_id',
+            'route:id,code,name',
             'user:id,name',
             'products:id,name,code,stock'
         ]);
@@ -61,6 +62,7 @@ class WarehouseController extends Controller
 
         $order = Order::with([
             'customer',
+            'route',
             'user',
             'separator',
             'reviewer',

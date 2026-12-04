@@ -11,6 +11,7 @@
                     </p>
                 </div>
 
+                @if(!str_contains((string) request('redirect_to'), 'orders/create'))
                 <form method="POST" action="{{ route('routes.select.store') }}">
                     @csrf
                     <input type="hidden" name="route_id" value="">
@@ -18,6 +19,7 @@
                         Continuar sin ruta fija
                     </button>
                 </form>
+                @endif
             </div>
 
             @if($routes->isEmpty())
@@ -41,6 +43,7 @@
                         <form method="POST" action="{{ route('routes.select.store') }}" style="margin:0;">
                             @csrf
                             <input type="hidden" name="route_id" value="{{ $route->id }}">
+                            <input type="hidden" name="redirect_to" value="{{ request('redirect_to') }}">
                             <button type="submit"
                                     style="width:100%;text-align:left;padding:18px;border-radius:14px;cursor:pointer;transition:all .15s;border:2px solid {{ $isSelected ? '#6C3DE0' : '#E5E7EB' }};background:{{ $isSelected ? '#F5F3FF' : '#FFFFFF' }};">
                                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
