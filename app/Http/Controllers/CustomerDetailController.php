@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\CustomerDetail;
 use App\Models\Route;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class CustomerDetailController extends Controller
 {
@@ -56,10 +57,21 @@ class CustomerDetailController extends Controller
     public function store(Request $request)
     {
         $user = auth()->user();
+        $targetCompanyId = $user->role_id === 1 ? $request->input('company_id') : $user->company_id;
+
         $validatedData = $request->validate([
-            'identification' => 'required|unique:customer_details',
+            'identification' => [
+                'required',
+                Rule::unique('customer_details', 'identification')
+                    ->where(fn ($q) => $q->where('company_id', $targetCompanyId)),
+            ],
             'full_name'      => 'required|string|max:255',
-            'email'          => 'required|email|unique:customer_details',
+            'email'          => [
+                'required',
+                'email',
+                Rule::unique('customer_details', 'email')
+                    ->where(fn ($q) => $q->where('company_id', $targetCompanyId)),
+            ],
             'phone'          => 'required|string|max:50',
             'address'        => 'required|string|max:255',
             'municipality'   => 'nullable|string|max:100',
@@ -70,9 +82,7 @@ class CustomerDetailController extends Controller
             'visit_order'    => 'nullable|integer|min:1',
         ]);
 
-        if ($user->role_id !== 1) {
-            $validatedData['company_id'] = $user->company_id;
-        }
+        $validatedData['company_id'] = $targetCompanyId;
 
         foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $day) {
             $validatedData["visit_{$day}"] = $request->boolean("visit_{$day}");
@@ -117,10 +127,23 @@ class CustomerDetailController extends Controller
         
         if ($user->role_id !== 1 && $customerDetail->company_id !== $user->company_id) abort(403);
 
+        $targetCompanyId = $user->role_id === 1 ? $request->input('company_id', $customerDetail->company_id) : $user->company_id;
+
         $validated = $request->validate([
-            'identification' => 'required|unique:customer_details,identification,' . $customerDetail->id,
+            'identification' => [
+                'required',
+                Rule::unique('customer_details', 'identification')
+                    ->where(fn ($q) => $q->where('company_id', $targetCompanyId))
+                    ->ignore($customerDetail->id),
+            ],
             'full_name'      => 'required|string|max:255',
-            'email'          => 'required|email|unique:customer_details,email,' . $customerDetail->id,
+            'email'          => [
+                'required',
+                'email',
+                Rule::unique('customer_details', 'email')
+                    ->where(fn ($q) => $q->where('company_id', $targetCompanyId))
+                    ->ignore($customerDetail->id),
+            ],
             'phone'          => 'required|string|max:50',
             'address'        => 'required|string|max:255',
             'municipality'   => 'nullable|string|max:100',
@@ -131,7 +154,7 @@ class CustomerDetailController extends Controller
             'visit_order'    => 'nullable|integer|min:1',
         ]);
 
-        if ($user->role_id !== 1) $validated['company_id'] = $user->company_id;
+        $validated['company_id'] = $targetCompanyId;
 
         foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $day) {
             $validated["visit_{$day}"] = $request->boolean("visit_{$day}");
@@ -254,7 +277,11 @@ class CustomerDetailController extends Controller
                 ], 400);
             }
 
-            \Illuminate\Support\Facades\DB::transaction(function () use ($customers, &$inserted, &$updated) {
+            $defaultCompanyId = $request->input('company_id')
+                ?: $request->query('company_id')
+                ?: ($request->header('X-Company-ID') ?: (auth()->check() ? auth()->user()->company_id : null));
+
+            \Illuminate\Support\Facades\DB::transaction(function () use ($customers, $defaultCompanyId, &$inserted, &$updated) {
                 foreach ($customers as $customer) {
                     if (!is_array($customer)) {
                         continue;
@@ -265,10 +292,7 @@ class CustomerDetailController extends Controller
                         continue; // No procesar registros sin documento o código
                     }
 
-                    $companyId = $customer['company_id'] ?? null;
-                    if (!$companyId && auth()->check()) {
-                        $companyId = auth()->user()->company_id;
-                    }
+                    $companyId = $customer['company_id'] ?? $defaultCompanyId;
 
                     // Resolver ruta por route_code o route_id (compatibilidad Nodo ERP)
                     $rawRouteCode = $customer['route_code'] ?? ($customer['route_id'] ?? null);

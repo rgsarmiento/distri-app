@@ -410,5 +410,43 @@ test('customer sync resolves route_id by code and preserves existing GPS coordin
     expect((int) $customer->visit_order)->toBe(2);
 });
 
+test('two different companies can sync customers with the same identification', function () {
+    extract(setupRouteFixture());
+
+    $sharedIdentification = '65751921';
+
+    $resCompanyA = $this->postJson('/api/customer-details/create-customers', [
+        'customers' => [
+            [
+                'company_id'     => $company->id,
+                'identification' => $sharedIdentification,
+                'full_name'      => 'Gladys Empresa A',
+                'phone'          => '3001111111',
+                'address'        => 'Dir A',
+                'route_id'       => 0,
+            ],
+        ],
+    ]);
+    $resCompanyA->assertStatus(200)->assertJson(['status' => true]);
+
+    $resCompanyB = $this->postJson('/api/customer-details/create-customers', [
+        'customers' => [
+            [
+                'company_id'     => $otherCompany->id,
+                'identification' => $sharedIdentification,
+                'full_name'      => 'Gladys Empresa B',
+                'phone'          => '3002222222',
+                'address'        => 'Dir B',
+                'route_id'       => 0,
+            ],
+        ],
+    ]);
+    $resCompanyB->assertStatus(200)->assertJson(['status' => true]);
+
+    expect(CustomerDetail::where('identification', $sharedIdentification)->where('company_id', $company->id)->first()?->full_name)->toBe('Gladys Empresa A');
+    expect(CustomerDetail::where('identification', $sharedIdentification)->where('company_id', $otherCompany->id)->first()?->full_name)->toBe('Gladys Empresa B');
+});
+
+
 
 
