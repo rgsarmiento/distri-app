@@ -260,3 +260,64 @@ test('route map generates Google Maps multi-stop segments and Waze navigation li
         ->assertSee('https://waze.com/ul?ll=')
         ->assertSee('https://www.google.com/maps/dir/?api=1');
 });
+
+test('ERP API endpoint /api/routes/store creates, updates, and validates numeric routes per company', function () {
+    extract(setupRouteFixture());
+
+    // 1. Batch insert con top-level company_id y código con cero a la izquierda
+    $createRes = $this->postJson('/api/routes/store', [
+        'company_id' => $company->id,
+        'routes'     => [
+            ['code' => '01', 'name' => 'Ruta Uno', 'description' => 'Zona A'],
+            ['code' => 10,   'name' => 'Ruta Diez', 'is_active' => true],
+        ],
+    ]);
+
+    $createRes->assertStatus(200)
+        ->assertJson([
+            'success'  => true,
+            'inserted' => 2,
+            'updated'  => 0,
+        ]);
+
+    expect(Route::where('company_id', $company->id)->where('code', '1')->first()?->name)->toBe('Ruta Uno');
+    expect(Route::where('company_id', $company->id)->where('code', '10')->first()?->name)->toBe('Ruta Diez');
+
+    // 2. Upsert actualizando una existente y creando otra nueva
+    $upsertRes = $this->postJson('/api/routes/store', [
+        'routes' => [
+            ['company_id' => $company->id, 'code' => 1, 'name' => 'Ruta Uno Actualizada', 'is_active' => true],
+            ['company_id' => $company->id, 'code' => 2, 'name' => 'Ruta Dos Nueva'],
+        ],
+    ]);
+
+    $upsertRes->assertStatus(200)
+        ->assertJson([
+            'success'  => true,
+            'inserted' => 1,
+            'updated'  => 1,
+        ]);
+
+    expect(Route::where('company_id', $company->id)->where('code', '1')->first()?->name)->toBe('Ruta Uno Actualizada');
+
+    // 3. Rechaza código no numérico (ej. "R-99") con 422 sin insertar parciales
+    $badRes = $this->postJson('/api/routes/store', [
+        'company_id' => $company->id,
+        'routes'     => [
+            ['code' => 50, 'name' => 'Ruta Cincuenta'],
+            ['code' => 'R-99', 'name' => 'Ruta Invalida'],
+        ],
+    ]);
+    $badRes->assertStatus(422)
+        ->assertJson(['success' => false]);
+    expect(Route::where('company_id', $company->id)->where('code', '50')->exists())->toBeFalse();
+
+    // 4. Consultar rutas de la empresa vía GET /api/routes/{companyId}
+    $listRes = $this->getJson("/api/routes/{$company->id}");
+    $listRes->assertStatus(200)
+        ->assertJson(['success' => true, 'company_id' => $company->id]);
+
+    $codes = collect($listRes->json('routes'))->pluck('code')->all();
+    expect($codes)->toBe(['1', '2', '10']);
+});
+

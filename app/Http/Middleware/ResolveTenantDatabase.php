@@ -80,8 +80,12 @@ class ResolveTenantDatabase
             }
         }
 
-        // 5. Query parameter o body input (?company_id=)
-        $queryCompanyId = $request->query('company_id') ?: $request->input('company_id');
+        // 5. Query parameter o body input (?company_id= o dentro del primer item del lote)
+        $queryCompanyId = $request->query('company_id')
+            ?: $request->input('company_id')
+            ?: $request->input('routes.0.company_id')
+            ?: $request->input('customers.0.company_id')
+            ?: $request->input('products.0.company_id');
         if ($queryCompanyId && is_numeric($queryCompanyId) && $queryCompanyId > 0) {
             return (int) $queryCompanyId;
         }

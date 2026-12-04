@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\CustomerDetailController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\RouteController;
 
 /*
 |--------------------------------------------------------------------------
@@ -23,6 +24,10 @@ Route::post('/products/store', [ProductController::class, 'store']);
 
 /* CUSTOMERS */
 Route::post('customer-details/create-customers', [CustomerDetailController::class, 'storeCustomers']);
+
+/* ROUTES */
+Route::post('/routes/store', [RouteController::class, 'syncRoutes']);
+Route::get('/routes/{companyId?}', [RouteController::class, 'getCompanyRoutes']);
 
 /* ORDERS */
 Route::get('/orders/search/{companyId?}/{status?}', [OrderController::class, 'downloadOrders']);

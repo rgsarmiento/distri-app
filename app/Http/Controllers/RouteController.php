@@ -7,6 +7,7 @@ use App\Models\CustomerDetail;
 use App\Models\Route;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class RouteController extends Controller
@@ -353,6 +354,225 @@ class RouteController extends Controller
         }
 
         return $segments;
+    }
+
+    /**
+     * API: Sincronización de rutas desde Nodo ERP.
+     * POST /api/routes/store
+     *
+     * Acepta:
+     * - { "company_id": 6, "routes": [ { "code": 1, "name": "Ruta Norte", "description": "...", "is_active": true } ] }
+     * - { "routes": [ { "company_id": 6, "code": 1, "name": "Ruta Norte" } ] }
+     * - { "data": [...] } / array directo [...] / objeto individual { ... }
+     */
+    public function syncRoutes(Request $request)
+    {
+        $items = $this->extractRoutePayloadItems($request);
+
+        if (empty($items)) {
+            return response()->json([
+                'success' => false,
+                'status'  => false,
+                'message' => 'No se recibieron rutas para procesar. Envía un array en "routes" o un objeto de ruta válido.',
+            ], 400);
+        }
+
+        $defaultCompanyId = $request->input('company_id')
+            ?: $request->query('company_id')
+            ?: ($request->header('X-Company-ID') ?: (Auth::check() ? Auth::user()->company_id : null));
+
+        $normalized = [];
+        $validCompanyIds = [];
+
+        foreach ($items as $index => $item) {
+            if (!is_array($item)) {
+                return response()->json([
+                    'success' => false,
+                    'status'  => false,
+                    'message' => "El registro en la posición {$index} no tiene un formato válido.",
+                ], 422);
+            }
+
+            $companyId = $item['company_id'] ?? $defaultCompanyId;
+            if (empty($companyId) || !is_numeric($companyId)) {
+                return response()->json([
+                    'success' => false,
+                    'status'  => false,
+                    'message' => "Falta company_id válido en la ruta #{$index}.",
+                ], 422);
+            }
+            $companyId = (int) $companyId;
+
+            if (!isset($validCompanyIds[$companyId])) {
+                $validCompanyIds[$companyId] = Company::where('id', $companyId)->exists();
+            }
+            if (!$validCompanyIds[$companyId]) {
+                return response()->json([
+                    'success' => false,
+                    'status'  => false,
+                    'message' => "La empresa con ID {$companyId} no existe (posición #{$index}).",
+                ], 422);
+            }
+
+            $rawCode = trim((string) ($item['code'] ?? $item['route_code'] ?? ''));
+            if ($rawCode === '' || !ctype_digit($rawCode) || (int) $rawCode < 1 || (int) $rawCode > 2147483647) {
+                return response()->json([
+                    'success' => false,
+                    'status'  => false,
+                    'message' => "El código de ruta '{$rawCode}' en la posición #{$index} debe ser estrictamente un número entero positivo.",
+                ], 422);
+            }
+            $code = (string) (int) $rawCode;
+
+            $name = trim((string) ($item['name'] ?? ''));
+            if ($name === '') {
+                return response()->json([
+                    'success' => false,
+                    'status'  => false,
+                    'message' => "Falta el nombre de la ruta para el código {$code} (posición #{$index}).",
+                ], 422);
+            }
+
+            $normalized[] = [
+                'company_id'  => $companyId,
+                'code'        => $code,
+                'name'        => mb_substr($name, 0, 150),
+                'description' => array_key_exists('description', $item) ? $item['description'] : null,
+                'has_desc'    => array_key_exists('description', $item),
+                'is_active'   => array_key_exists('is_active', $item)
+                    ? filter_var($item['is_active'], FILTER_VALIDATE_BOOLEAN)
+                    : (array_key_exists('active', $item) ? filter_var($item['active'], FILTER_VALIDATE_BOOLEAN) : null),
+            ];
+        }
+
+        $inserted = 0;
+        $updated = 0;
+        $processedRoutes = [];
+
+        DB::transaction(function () use ($normalized, &$inserted, &$updated, &$processedRoutes) {
+            foreach ($normalized as $row) {
+                $existing = Route::where('company_id', $row['company_id'])
+                    ->where('code', $row['code'])
+                    ->first();
+
+                if ($existing) {
+                    $updateData = ['name' => $row['name']];
+                    if ($row['has_desc']) {
+                        $updateData['description'] = $row['description'];
+                    }
+                    if ($row['is_active'] !== null) {
+                        $updateData['is_active'] = $row['is_active'];
+                    }
+
+                    $existing->update($updateData);
+                    $updated++;
+                    $routeModel = $existing->fresh();
+                } else {
+                    $routeModel = Route::create([
+                        'company_id'  => $row['company_id'],
+                        'code'        => $row['code'],
+                        'name'        => $row['name'],
+                        'description' => $row['description'],
+                        'is_active'   => $row['is_active'] ?? true,
+                    ]);
+                    $inserted++;
+                }
+
+                $processedRoutes[] = [
+                    'id'          => $routeModel->id,
+                    'company_id'  => (int) $routeModel->company_id,
+                    'code'        => $routeModel->code,
+                    'name'        => $routeModel->name,
+                    'description' => $routeModel->description,
+                    'is_active'   => (bool) $routeModel->is_active,
+                ];
+            }
+        });
+
+        return response()->json([
+            'success'  => true,
+            'status'   => true,
+            'message'  => "Rutas procesadas correctamente. Insertadas: {$inserted}, Actualizadas: {$updated}.",
+            'inserted' => $inserted,
+            'updated'  => $updated,
+            'routes'   => $processedRoutes,
+        ], 200);
+    }
+
+    /**
+     * API: Consulta las rutas configuradas para una empresa.
+     * GET /api/routes/{companyId} o GET /api/routes?company_id={id}
+     */
+    public function getCompanyRoutes(Request $request, $companyId = null)
+    {
+        $effectiveCompanyId = $companyId ?: $request->query('company_id');
+
+        if (empty($effectiveCompanyId) || !is_numeric($effectiveCompanyId) || (int) $effectiveCompanyId <= 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Debe especificar un company_id válido.',
+                'hint'    => 'Uso: GET /api/routes/{company_id}',
+            ], 400);
+        }
+
+        $companyIdInt = (int) $effectiveCompanyId;
+        if (!Company::where('id', $companyIdInt)->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => "La empresa #{$companyIdInt} no existe.",
+            ], 404);
+        }
+
+        $query = Route::where('company_id', $companyIdInt);
+        if (!$request->boolean('include_inactive')) {
+            $query->where('is_active', true);
+        }
+
+        $routes = $query->orderByRaw('CAST(code AS UNSIGNED) ASC, code ASC')
+            ->get(['id', 'company_id', 'code', 'name', 'description', 'is_active']);
+
+        return response()->json([
+            'success'    => true,
+            'company_id' => $companyIdInt,
+            'routes'     => $routes,
+        ], 200);
+    }
+
+    /**
+     * Extrae la lista de rutas desde distintos formatos de payload JSON/form-data.
+     */
+    private function extractRoutePayloadItems(Request $request): array
+    {
+        $raw = $request->json()->all();
+        if (empty($raw)) {
+            $raw = $request->all();
+        }
+
+        if (is_string($request->input('routes'))) {
+            $decoded = json_decode($request->input('routes'), true);
+            if (is_array($decoded)) {
+                $raw = ['routes' => $decoded];
+            }
+        }
+
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        if (isset($raw['routes']) && is_array($raw['routes'])) {
+            return $raw['routes'];
+        }
+        if (isset($raw['data']) && is_array($raw['data'])) {
+            return $raw['data'];
+        }
+        if (isset($raw['code']) || isset($raw['route_code']) || isset($raw['name'])) {
+            return [$raw];
+        }
+        if (!empty($raw) && isset($raw[0]) && is_array($raw[0])) {
+            return $raw;
+        }
+
+        return [];
     }
 
     private function flashNotification(string $type, string $title, string $message): void
