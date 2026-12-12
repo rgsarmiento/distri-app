@@ -5,27 +5,27 @@
     <div class="card" style="padding:20px; margin-bottom:20px;">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;">
             <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                <a href="{{ route('warehouse.index', request()->only(['search', 'date'])) }}"
+                <a href="{{ route('warehouse.index', request()->only(['search', 'date_from', 'date_to'])) }}"
                    class="btn-secondary" 
                    style="{{ empty($statusFilter) ? 'background:#6C3DE0; color:#fff; border-color:#6C3DE0;' : '' }} font-size:13px; padding:8px 16px;">
                     Todos en Bodega
                 </a>
-                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date']), ['status' => 'CRUDO'])) }}"
+                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date_from', 'date_to']), ['status' => 'CRUDO'])) }}"
                    class="btn-secondary" 
                    style="{{ $statusFilter === 'CRUDO' ? 'background:#FEF3C7; color:#92400E; border-color:#FDE68A;' : '' }} font-size:13px; padding:8px 16px;">
                     🟡 CRUDO (Por Alistar)
                 </a>
-                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date']), ['status' => 'SEPARADO'])) }}"
+                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date_from', 'date_to']), ['status' => 'SEPARADO'])) }}"
                    class="btn-secondary" 
                    style="{{ $statusFilter === 'SEPARADO' ? 'background:#E0E7FF; color:#3730A3; border-color:#C7D2FE;' : '' }} font-size:13px; padding:8px 16px;">
                     🔵 SEPARADO (En Proceso)
                 </a>
-                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date']), ['status' => 'REVISADO'])) }}"
+                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date_from', 'date_to']), ['status' => 'REVISADO'])) }}"
                    class="btn-secondary" 
                    style="{{ $statusFilter === 'REVISADO' ? 'background:#F3E8FF; color:#6B21A8; border-color:#E9D5FF;' : '' }} font-size:13px; padding:8px 16px;">
                     🟣 REVISADO (Con Sustituciones)
                 </a>
-                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date']), ['status' => 'DEPURADO'])) }}"
+                <a href="{{ route('warehouse.index', array_merge(request()->only(['search', 'date_from', 'date_to']), ['status' => 'DEPURADO'])) }}"
                    class="btn-secondary" 
                    style="{{ $statusFilter === 'DEPURADO' ? 'background:#CCFBF1; color:#115E59; border-color:#99F6E4;' : '' }} font-size:13px; padding:8px 16px;">
                     🟢 DEPURADO (Listo ERP)
@@ -37,12 +37,16 @@
                     <input type="hidden" name="status" value="{{ $statusFilter }}">
                 @endif
                 <input type="text" name="search" value="{{ request('search') }}" class="form-input" placeholder="Buscar pedido # o cliente..." style="width:240px; padding:8px 12px; font-size:13px;">
-                <label for="warehouse-date" style="font-size:13px; color:#4B5563;">Fecha (opcional)</label>
-                <input type="date" id="warehouse-date" name="date" value="{{ request('date') }}" class="form-input" style="padding:8px 12px; font-size:13px;">
+                <label for="warehouse-date-from" style="font-size:13px; color:#4B5563;">Desde</label>
+                <input type="date" id="warehouse-date-from" name="date_from" value="{{ request('date_from') }}" class="form-input" style="padding:8px 12px; font-size:13px;">
+                <label for="warehouse-date-to" style="font-size:13px; color:#4B5563;">Hasta</label>
+                <input type="date" id="warehouse-date-to" name="date_to" value="{{ request('date_to') }}" class="form-input" style="padding:8px 12px; font-size:13px;">
                 <button type="submit" class="btn-primary" style="padding:8px 14px;">Buscar</button>
-                @if(request()->filled('search') || request()->filled('date') || $statusFilter)
+                @if(request()->filled('search') || request()->filled('date_from') || request()->filled('date_to') || $statusFilter)
                     <a href="{{ route('warehouse.index') }}" class="btn-secondary" style="font-size:13px; padding:8px 14px;">Limpiar</a>
                 @endif
+                @error('date_from') <span style="color:#B91C1C; font-size:12px;">{{ $message }}</span> @enderror
+                @error('date_to') <span style="color:#B91C1C; font-size:12px;">{{ $message }}</span> @enderror
             </form>
         </div>
     </div>
@@ -52,7 +56,7 @@
         <div style="padding:20px 24px; border-bottom:1px solid #F3F4F8; display:flex; justify-content:space-between; align-items:center;">
             <div>
                 <div style="font-size:16px; font-weight:700; color:#1E1B2E;">Bandeja de Pedidos en Alistamiento</div>
-                <div style="font-size:12px; color:#9CA3AF; margin-top:2px;">{{ $orders->total() }} {{ request()->filled('search') || request()->filled('date') ? 'pedidos encontrados' : 'pedidos pendientes de validación o despacho' }}</div>
+                <div style="font-size:12px; color:#9CA3AF; margin-top:2px;">{{ $orders->total() }} {{ request()->filled('search') || request()->filled('date_from') || request()->filled('date_to') ? 'pedidos encontrados' : 'pedidos pendientes de validación o despacho' }}</div>
             </div>
             <div>
                 <a href="{{ route('orders.index') }}" class="btn-secondary" style="font-size:13px;">
@@ -118,8 +122,8 @@
                     <tr>
                         <td colspan="8" style="text-align:center; padding:48px; color:#9CA3AF;">
                             <div style="font-size:32px; margin-bottom:8px;">📦</div>
-                            <div style="font-size:15px; font-weight:600; color:#4B5563;">{{ request()->filled('search') || request()->filled('date') ? 'No se encontraron pedidos' : 'No hay pedidos en este estado en bodega' }}</div>
-                            <div style="font-size:13px; margin-top:4px;">{{ request()->filled('search') || request()->filled('date') ? 'Prueba con otra fecha, número o nombre de cliente.' : 'Selecciona otro filtro arriba para revisar otros estados.' }}</div>
+                            <div style="font-size:15px; font-weight:600; color:#4B5563;">{{ request()->filled('search') || request()->filled('date_from') || request()->filled('date_to') ? 'No se encontraron pedidos' : 'No hay pedidos en este estado en bodega' }}</div>
+                            <div style="font-size:13px; margin-top:4px;">{{ request()->filled('search') || request()->filled('date_from') || request()->filled('date_to') ? 'Prueba con otro rango de fechas, número o nombre de cliente.' : 'Selecciona otro filtro arriba para revisar otros estados.' }}</div>
                         </td>
                     </tr>
                     @endforelse

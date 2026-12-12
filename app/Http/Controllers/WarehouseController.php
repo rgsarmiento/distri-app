@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Services\OrderSubstitutionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class WarehouseController extends Controller
 {
@@ -15,9 +16,18 @@ class WarehouseController extends Controller
      */
     public function index(Request $request)
     {
-        $request->validate([
-            'date' => ['nullable', 'date_format:Y-m-d'],
+        $dates = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
         ]);
+
+        $dateFrom = $dates['date_from'] ?? null;
+        $dateTo = $dates['date_to'] ?? null;
+        if ($dateFrom && $dateTo && $dateFrom > $dateTo) {
+            throw ValidationException::withMessages([
+                'date_to' => 'La fecha final debe ser igual o posterior a la fecha inicial.',
+            ]);
+        }
 
         $user = Auth::user();
 
@@ -57,8 +67,11 @@ class WarehouseController extends Controller
             });
         }
 
-        if ($request->filled('date')) {
-            $query->whereDate('created_at', $request->query('date'));
+        if ($dateFrom) {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $query->whereDate('created_at', '<=', $dateTo);
         }
 
         $orders = $query->orderBy('created_at', 'asc')->paginate(15)->withQueryString();
