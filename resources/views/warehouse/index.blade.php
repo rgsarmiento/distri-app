@@ -1,10 +1,52 @@
 <x-app-layout>
     <x-slot name="header">Módulo de Bodega y Alistamiento</x-slot>
 
+    <style>
+        .warehouse-filter-card { padding: 20px 22px; margin-bottom: 20px; }
+        .warehouse-status-row {
+            display: flex; flex-wrap: wrap; gap: 8px;
+            padding-bottom: 18px; border-bottom: 1px solid #ECECF3;
+        }
+        .warehouse-status-row .btn-secondary {
+            min-height: 40px; justify-content: center; white-space: nowrap;
+        }
+        .warehouse-filter-form {
+            display: grid;
+            grid-template-columns: minmax(220px, 1.7fr) repeat(2, minmax(155px, 1fr)) auto;
+            gap: 12px; align-items: end; padding-top: 18px;
+        }
+        .warehouse-filter-field { min-width: 0; }
+        .warehouse-filter-field label {
+            display: block; margin-bottom: 6px;
+            color: #4B5563; font-size: 12px; font-weight: 600;
+        }
+        .warehouse-filter-field .form-input {
+            width: 100%; min-width: 0; height: 42px;
+            padding: 8px 12px; font-size: 13px;
+        }
+        .warehouse-filter-actions { display: flex; align-items: center; gap: 8px; }
+        .warehouse-filter-actions .btn-primary,
+        .warehouse-filter-actions .btn-secondary {
+            height: 42px; justify-content: center; white-space: nowrap;
+            padding: 8px 16px; font-size: 13px;
+        }
+        .warehouse-filter-errors { grid-column: 1 / -1; color: #B91C1C; font-size: 12px; }
+        @media (max-width: 760px) {
+            .warehouse-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .warehouse-search-field, .warehouse-filter-actions { grid-column: 1 / -1; }
+        }
+        @media (max-width: 520px) {
+            .warehouse-filter-card { padding: 16px; }
+            .warehouse-filter-form { grid-template-columns: minmax(0, 1fr); }
+            .warehouse-filter-field, .warehouse-filter-actions { grid-column: 1; }
+            .warehouse-filter-actions .btn-primary,
+            .warehouse-filter-actions .btn-secondary { flex: 1; }
+        }
+    </style>
+
     {{-- Filtros y Pipeline de Bodega --}}
-    <div class="card" style="padding:20px; margin-bottom:20px;">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;">
-            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+    <div class="card warehouse-filter-card">
+        <div class="warehouse-status-row" role="group" aria-label="Estado del pedido">
                 <a href="{{ route('warehouse.index', request()->only(['search', 'date_from', 'date_to'])) }}"
                    class="btn-secondary" 
                    style="{{ empty($statusFilter) ? 'background:#6C3DE0; color:#fff; border-color:#6C3DE0;' : '' }} font-size:13px; padding:8px 16px;">
@@ -30,25 +72,33 @@
                    style="{{ $statusFilter === 'DEPURADO' ? 'background:#CCFBF1; color:#115E59; border-color:#99F6E4;' : '' }} font-size:13px; padding:8px 16px;">
                     🟢 DEPURADO (Listo ERP)
                 </a>
-            </div>
-
-            <form method="GET" action="{{ route('warehouse.index') }}" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                @if($statusFilter)
-                    <input type="hidden" name="status" value="{{ $statusFilter }}">
-                @endif
-                <input type="text" name="search" value="{{ request('search') }}" class="form-input" placeholder="Buscar pedido # o cliente..." style="width:240px; padding:8px 12px; font-size:13px;">
-                <label for="warehouse-date-from" style="font-size:13px; color:#4B5563;">Desde</label>
-                <input type="date" id="warehouse-date-from" name="date_from" value="{{ request('date_from') }}" class="form-input" style="padding:8px 12px; font-size:13px;">
-                <label for="warehouse-date-to" style="font-size:13px; color:#4B5563;">Hasta</label>
-                <input type="date" id="warehouse-date-to" name="date_to" value="{{ request('date_to') }}" class="form-input" style="padding:8px 12px; font-size:13px;">
-                <button type="submit" class="btn-primary" style="padding:8px 14px;">Buscar</button>
-                @if(request()->filled('search') || request()->filled('date_from') || request()->filled('date_to') || $statusFilter)
-                    <a href="{{ route('warehouse.index') }}" class="btn-secondary" style="font-size:13px; padding:8px 14px;">Limpiar</a>
-                @endif
-                @error('date_from') <span style="color:#B91C1C; font-size:12px;">{{ $message }}</span> @enderror
-                @error('date_to') <span style="color:#B91C1C; font-size:12px;">{{ $message }}</span> @enderror
-            </form>
         </div>
+
+        <form method="GET" action="{{ route('warehouse.index') }}" class="warehouse-filter-form" role="search">
+            @if($statusFilter)
+                <input type="hidden" name="status" value="{{ $statusFilter }}">
+            @endif
+            <div class="warehouse-filter-field warehouse-search-field">
+                <label for="warehouse-search">Número de pedido o cliente</label>
+                <input type="search" id="warehouse-search" name="search" value="{{ request('search') }}" class="form-input" placeholder="Ej. #123 o nombre del cliente">
+            </div>
+            <div class="warehouse-filter-field">
+                <label for="warehouse-date-from">Desde</label>
+                <input type="date" id="warehouse-date-from" name="date_from" value="{{ request('date_from') }}" class="form-input">
+            </div>
+            <div class="warehouse-filter-field">
+                <label for="warehouse-date-to">Hasta</label>
+                <input type="date" id="warehouse-date-to" name="date_to" value="{{ request('date_to') }}" class="form-input">
+            </div>
+            <div class="warehouse-filter-actions">
+                <button type="submit" class="btn-primary">Buscar</button>
+                @if(request()->filled('search') || request()->filled('date_from') || request()->filled('date_to') || $statusFilter)
+                    <a href="{{ route('warehouse.index') }}" class="btn-secondary">Limpiar</a>
+                @endif
+            </div>
+            @error('date_from') <span class="warehouse-filter-errors">{{ $message }}</span> @enderror
+            @error('date_to') <span class="warehouse-filter-errors">{{ $message }}</span> @enderror
+        </form>
     </div>
 
     {{-- Tabla de Pedidos --}}
