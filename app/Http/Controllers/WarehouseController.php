@@ -29,22 +29,27 @@ class WarehouseController extends Controller
             $query->where('company_id', $user->company_id);
         }
 
-        // Filtro por defecto en bandeja de bodega: CRUDO, SEPARADO, REVISADO
-        $statusFilter = $request->input('status');
-        if ($statusFilter) {
-            $query->where('status', strtoupper($statusFilter));
-        } else {
+        $search = trim((string) $request->query('search', ''));
+        $statusFilter = strtoupper(trim((string) $request->query('status', '')));
+
+        // La bandeja inicial muestra pedidos pendientes; una búsqueda sin estado
+        // explícito debe poder encontrar también pedidos ya depurados o facturados.
+        if ($statusFilter !== '') {
+            $query->where('status', $statusFilter);
+        } elseif ($search === '') {
             $query->whereIn('status', [Order::STATUS_CRUDO, Order::STATUS_SEPARADO, Order::STATUS_REVISADO]);
         }
 
-        if ($request->filled('search')) {
-            $search = $request->search;
+        if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->where('id', $search)
-                  ->orWhereHas('customer', function ($cq) use ($search) {
-                      $cq->where('full_name', 'like', "%{$search}%")
-                         ->orWhere('identification', 'like', "%{$search}%");
-                  });
+                $q->whereHas('customer', function ($cq) use ($search) {
+                    $cq->where('full_name', 'like', "%{$search}%")
+                       ->orWhere('identification', 'like', "%{$search}%");
+                });
+
+                if (preg_match('/^#?\s*(\d+)$/', $search, $matches)) {
+                    $q->orWhere('id', (int) $matches[1]);
+                }
             });
         }
 

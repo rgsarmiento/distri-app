@@ -33,6 +33,9 @@
             </div>
 
             <form method="GET" action="{{ route('warehouse.index') }}" style="display:flex; gap:8px;">
+                @if($statusFilter)
+                    <input type="hidden" name="status" value="{{ $statusFilter }}">
+                @endif
                 <input type="text" name="search" value="{{ request('search') }}" class="form-input" placeholder="Buscar pedido # o cliente..." style="width:240px; padding:8px 12px; font-size:13px;">
                 <button type="submit" class="btn-primary" style="padding:8px 14px;">Buscar</button>
             </form>
@@ -110,8 +113,8 @@
                     <tr>
                         <td colspan="8" style="text-align:center; padding:48px; color:#9CA3AF;">
                             <div style="font-size:32px; margin-bottom:8px;">📦</div>
-                            <div style="font-size:15px; font-weight:600; color:#4B5563;">No hay pedidos en este estado en bodega</div>
-                            <div style="font-size:13px; margin-top:4px;">Selecciona otro filtro arriba para revisar otros estados.</div>
+                            <div style="font-size:15px; font-weight:600; color:#4B5563;">{{ request()->filled('search') ? 'No se encontraron pedidos' : 'No hay pedidos en este estado en bodega' }}</div>
+                            <div style="font-size:13px; margin-top:4px;">{{ request()->filled('search') ? 'Prueba con otro número o nombre de cliente.' : 'Selecciona otro filtro arriba para revisar otros estados.' }}</div>
                         </td>
                     </tr>
                     @endforelse
