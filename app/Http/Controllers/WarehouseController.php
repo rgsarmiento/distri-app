@@ -15,6 +15,10 @@ class WarehouseController extends Controller
      */
     public function index(Request $request)
     {
+        $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         $user = Auth::user();
 
         $query = Order::with([
@@ -51,6 +55,10 @@ class WarehouseController extends Controller
                     $q->orWhere('id', (int) $matches[1]);
                 }
             });
+        }
+
+        if ($request->filled('date')) {
+            $query->whereDate('created_at', $request->query('date'));
         }
 
         $orders = $query->orderBy('created_at', 'asc')->paginate(15)->withQueryString();
