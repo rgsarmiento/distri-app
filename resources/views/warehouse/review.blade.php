@@ -9,6 +9,29 @@
         .substitute-product-option:focus-visible {
             background: #F8F7FF; outline: 2px solid #8B5CF6; outline-offset: -2px;
         }
+        .warehouse-notice-overlay {
+            display: none; position: fixed; inset: 0; z-index: 10010;
+            align-items: center; justify-content: center; padding: 20px;
+            background: rgba(30, 27, 46, .6); backdrop-filter: blur(4px);
+        }
+        .warehouse-notice-card {
+            width: min(100%, 390px); padding: 30px; text-align: center;
+            background: #fff; border-radius: 18px;
+            box-shadow: 0 24px 70px rgba(30, 27, 46, .25);
+            animation: warehouse-notice-in .2s ease-out;
+        }
+        .warehouse-notice-icon {
+            display: grid; place-items: center; width: 64px; height: 64px;
+            margin: 0 auto 18px; border-radius: 50%;
+            font-size: 30px; font-weight: 700;
+        }
+        .warehouse-notice-overlay[data-type="success"] .warehouse-notice-icon { background: #D1FAE5; color: #059669; }
+        .warehouse-notice-overlay[data-type="error"] .warehouse-notice-icon { background: #FEE2E2; color: #DC2626; }
+        .warehouse-notice-overlay[data-type="warning"] .warehouse-notice-icon { background: #FEF3C7; color: #D97706; }
+        @keyframes warehouse-notice-in {
+            from { opacity: 0; transform: translateY(10px) scale(.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
     </style>
     <x-slot name="header">
         <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
@@ -392,6 +415,15 @@
             </form>
         </div>
     </div>
+
+    <div id="warehouse_notice" class="warehouse-notice-overlay" data-type="success" role="alertdialog" aria-modal="true" aria-labelledby="warehouse_notice_title" aria-describedby="warehouse_notice_message" aria-hidden="true">
+        <div class="warehouse-notice-card">
+            <div id="warehouse_notice_icon" class="warehouse-notice-icon" aria-hidden="true">✓</div>
+            <h3 id="warehouse_notice_title" style="margin:0 0 8px; color:#1E1B2E; font-size:20px; font-weight:800;"></h3>
+            <p id="warehouse_notice_message" style="margin:0 0 22px; color:#6B7280; font-size:14px; line-height:1.5;"></p>
+            <button type="button" id="warehouse_notice_button" class="btn-primary" onclick="closeWarehouseNotice()" style="width:100%; justify-content:center;">Entendido</button>
+        </div>
+    </div>
     @endif
 
     <script>
@@ -403,6 +435,39 @@
         let selectedSubstituteProduct = null;
         let substituteSearchTimeout = null;
         let substituteSearchController = null;
+        let warehouseNoticeOnClose = null;
+        let warehouseNoticePreviousFocus = null;
+
+        function showWarehouseNotice(type, title, message, onClose = null) {
+            const notice = document.getElementById('warehouse_notice');
+            warehouseNoticeOnClose = onClose;
+            warehouseNoticePreviousFocus = document.activeElement;
+            notice.dataset.type = type;
+            notice.setAttribute('aria-hidden', 'false');
+            document.getElementById('warehouse_notice_icon').textContent = type === 'success' ? '✓' : (type === 'warning' ? '!' : '×');
+            document.getElementById('warehouse_notice_title').textContent = title;
+            document.getElementById('warehouse_notice_message').textContent = message;
+            notice.style.display = 'flex';
+            document.getElementById('warehouse_notice_button').focus();
+        }
+
+        function closeWarehouseNotice() {
+            const notice = document.getElementById('warehouse_notice');
+            notice.style.display = 'none';
+            notice.setAttribute('aria-hidden', 'true');
+            const onClose = warehouseNoticeOnClose;
+            warehouseNoticeOnClose = null;
+            if (onClose) onClose();
+            else warehouseNoticePreviousFocus?.focus();
+            warehouseNoticePreviousFocus = null;
+        }
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && document.getElementById('warehouse_notice')?.style.display === 'flex') {
+                event.preventDefault();
+                closeWarehouseNotice();
+            }
+        });
 
         function checkPhysicalMismatch(input) {
             const requested = parseFloat(input.dataset.requested) || 0;
@@ -571,8 +636,12 @@
         function submitSubstitution(e) {
             e.preventDefault();
             if (!selectedSubstituteProduct || !document.getElementById('modal_new_prod_id').value) {
-                alert('Selecciona un producto sustituto de los resultados de búsqueda.');
-                document.getElementById('modal_product_search').focus();
+                showWarehouseNotice(
+                    'warning',
+                    'Selecciona un producto',
+                    'Busca y elige una referencia de la lista antes de guardar la sustitución.',
+                    () => document.getElementById('modal_product_search').focus()
+                );
                 return;
             }
             const btn = document.getElementById('btn_submit_substitution');
@@ -600,18 +669,23 @@
             .then(res => res.json())
             .then(data => {
                 if (data.status) {
-                    alert('Sustitución registrada y auditada correctamente.');
-                    window.location.reload();
+                    closeSubstituteModal();
+                    showWarehouseNotice(
+                        'success',
+                        'Sustitución registrada',
+                        `El cambio del pedido #${orderId} quedó guardado en la auditoría.`,
+                        () => window.location.reload()
+                    );
                 } else {
-                    alert('Error: ' + (data.message || 'No se pudo realizar la sustitución.'));
                     btn.disabled = false;
                     btn.textContent = 'Aplicar y Registrar Auditoría';
+                    showWarehouseNotice('error', 'No se pudo sustituir', data.message || 'No se pudo realizar la sustitución.');
                 }
             })
             .catch(err => {
-                alert('Error en la comunicación con el servidor.');
                 btn.disabled = false;
                 btn.textContent = 'Aplicar y Registrar Auditoría';
+                showWarehouseNotice('error', 'Error de comunicación', 'No fue posible guardar la sustitución. Intenta de nuevo.');
             });
         }
 
@@ -648,11 +722,19 @@
             .then(res => res.json())
             .then(data => {
                 if (data.status) {
-                    alert('Producto removido y auditado.');
-                    window.location.reload();
+                    closeRemoveModal();
+                    showWarehouseNotice(
+                        'success',
+                        'Producto retirado',
+                        `El cambio del pedido #${orderId} quedó guardado en la auditoría.`,
+                        () => window.location.reload()
+                    );
                 } else {
-                    alert('Error: ' + data.message);
+                    showWarehouseNotice('error', 'No se pudo retirar', data.message || 'No se pudo retirar el producto.');
                 }
+            })
+            .catch(() => {
+                showWarehouseNotice('error', 'Error de comunicación', 'No fue posible guardar el cambio. Intenta de nuevo.');
             });
         }
     </script>
