@@ -61,6 +61,7 @@ Route::middleware('auth')->group(function () {
     // ── Módulo de Bodega y Auditoría de Pedidos ──────────────
     Route::get('/warehouse', [\App\Http\Controllers\WarehouseController::class, 'index'])->name('warehouse.index');
     Route::get('/warehouse/orders/{id}/review', [\App\Http\Controllers\WarehouseController::class, 'review'])->name('warehouse.review');
+    Route::get('/warehouse/orders/{id}/products/search', [\App\Http\Controllers\WarehouseController::class, 'searchSubstituteProducts'])->name('warehouse.products.search');
     Route::post('/warehouse/orders/{id}/status', [\App\Http\Controllers\WarehouseController::class, 'updateStatus'])->name('warehouse.update-status');
 
     // ── Rutas Comerciales, Selección de Jornada y Mapa GPS ─────

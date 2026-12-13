@@ -1,4 +1,15 @@
 <x-app-layout>
+    <style>
+        .substitute-product-option {
+            display: block; width: 100%; padding: 10px 12px; text-align: left;
+            background: #fff; border: 0; border-bottom: 1px solid #F3F4F8;
+            cursor: pointer; color: #1E1B2E;
+        }
+        .substitute-product-option:hover,
+        .substitute-product-option:focus-visible {
+            background: #F8F7FF; outline: 2px solid #8B5CF6; outline-offset: -2px;
+        }
+    </style>
     <x-slot name="header">
         <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
             <span>Alistamiento y Auditoría - Pedido #{{ $order->id }}</span>
@@ -303,7 +314,7 @@
     @if(!$isInvoiced)
     {{-- MODAL INTERACTIVO: Sustituir Producto Agotado --}}
     <div id="substitute_modal" style="display:none; position:fixed; inset:0; background:rgba(30,27,46,0.65); backdrop-filter:blur(4px); z-index:9999; align-items:center; justify-content:center; padding:20px;">
-        <div class="card" style="max-width:560px; width:100%; padding:28px; box-shadow:0 20px 40px rgba(0,0,0,0.25);">
+        <div class="card" style="max-width:560px; width:100%; max-height:calc(100vh - 40px); overflow-y:auto; padding:28px; box-shadow:0 20px 40px rgba(0,0,0,0.25);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
                 <h3 style="font-size:18px; font-weight:800; color:#1E1B2E; margin:0;">🔄 Sustituir Producto Agotado</h3>
                 <button type="button" onclick="closeSubstituteModal()" style="background:none; border:none; font-size:20px; cursor:pointer; color:#9CA3AF;">✕</button>
@@ -325,20 +336,12 @@
                 <input type="hidden" id="modal_action_type" name="action_type" value="SUBSTITUTE">
 
                 <div style="margin-bottom:16px;">
-                    <label class="form-label">Seleccionar Producto Sustituto Disponible:</label>
-                    <select id="modal_new_prod_id" name="new_product_id" class="form-input" required onchange="calculatePriceDifference()">
-                        <option value="">-- Elige una referencia alternativa --</option>
-                        @foreach($availableProducts as $prod)
-                        <option value="{{ $prod->id }}" 
-                                data-name="{{ $prod->name }}"
-                                data-code="{{ $prod->code }}"
-                                data-price="{{ $prod->base_price_1 ?: $prod->base_price }}"
-                                data-stock="{{ $prod->stock }}"
-                                data-tax="{{ $prod->tax_rate }}">
-                            {{ $prod->name }} (Cód: {{ $prod->code }}) - Stock: {{ $prod->stock }} - Base: ${{ number_format($prod->base_price_1 ?: $prod->base_price, 2) }}
-                        </option>
-                        @endforeach
-                    </select>
+                    <label for="modal_product_search" class="form-label">Buscar Producto Sustituto:</label>
+                    <input type="search" id="modal_product_search" class="form-input" placeholder="Escribe nombre o código del producto..." autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="modal_product_results" oninput="searchSubstituteProducts()" onkeydown="handleSubstituteSearchKeys(event)">
+                    <input type="hidden" id="modal_new_prod_id" name="new_product_id">
+                    <div id="modal_product_results" role="listbox" aria-label="Productos disponibles" style="display:none; max-height:210px; overflow-y:auto; margin-top:6px; border:1px solid #E5E7EB; border-radius:10px; background:#fff;"></div>
+                    <div id="modal_selected_product" style="display:none; margin-top:10px; padding:10px 12px; border:1px solid #DDD6FE; border-radius:10px; background:#F8F7FF; font-size:12px; color:#4B5563;"></div>
+                    <div style="margin-top:6px; font-size:11px; color:#6B7280;">Escribe al menos 2 caracteres y selecciona una referencia.</div>
                 </div>
 
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
@@ -394,8 +397,12 @@
     <script>
         const orderId = {{ $order->id }};
         const customerDiscount = {{ (float) ($order->customer->discount_rate ?? 0) }};
+        const substituteSearchRoute = @json(route('warehouse.products.search', $order->id));
         let currentOrigPrice = 0;
         let currentOrigQty = 0;
+        let selectedSubstituteProduct = null;
+        let substituteSearchTimeout = null;
+        let substituteSearchController = null;
 
         function checkPhysicalMismatch(input) {
             const requested = parseFloat(input.dataset.requested) || 0;
@@ -424,28 +431,128 @@
             document.getElementById('modal_new_qty').value = qty;
             document.getElementById('modal_notes').value = '';
             document.getElementById('modal_new_prod_id').value = '';
+            document.getElementById('modal_product_search').value = '';
+            document.getElementById('modal_product_search').setAttribute('aria-expanded', 'false');
+            document.getElementById('modal_product_results').style.display = 'none';
+            document.getElementById('modal_selected_product').style.display = 'none';
             document.getElementById('modal_diff_label').textContent = '$0.00';
+            selectedSubstituteProduct = null;
 
             currentOrigPrice = price;
             currentOrigQty = qty;
 
             document.getElementById('substitute_modal').style.display = 'flex';
+            document.getElementById('modal_product_search').focus();
         }
 
         function closeSubstituteModal() {
+            clearTimeout(substituteSearchTimeout);
+            if (substituteSearchController) substituteSearchController.abort();
             document.getElementById('substitute_modal').style.display = 'none';
         }
 
+        function handleSubstituteSearchKeys(event) {
+            if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const firstOption = document.querySelector('#modal_product_results [role="option"]');
+            if (!firstOption) return;
+            if (event.key === 'Enter') firstOption.click();
+            else firstOption.focus();
+        }
+
+        function searchSubstituteProducts() {
+            const input = document.getElementById('modal_product_search');
+            const results = document.getElementById('modal_product_results');
+            const query = input.value.trim();
+
+            selectedSubstituteProduct = null;
+            document.getElementById('modal_new_prod_id').value = '';
+            document.getElementById('modal_selected_product').style.display = 'none';
+            document.getElementById('modal_diff_label').textContent = '$0.00';
+            clearTimeout(substituteSearchTimeout);
+            if (substituteSearchController) substituteSearchController.abort();
+
+            if (query.length < 2) {
+                results.style.display = 'none';
+                input.setAttribute('aria-expanded', 'false');
+                return;
+            }
+
+            results.textContent = 'Buscando productos...';
+            results.style.display = 'block';
+            input.setAttribute('aria-expanded', 'true');
+            results.style.padding = '12px';
+
+            substituteSearchTimeout = setTimeout(() => {
+                substituteSearchController = new AbortController();
+                const params = new URLSearchParams({
+                    query,
+                    exclude_id: document.getElementById('modal_orig_prod_id').value
+                });
+
+                fetch(`${substituteSearchRoute}?${params}`, {
+                    headers: { 'Accept': 'application/json' },
+                    signal: substituteSearchController.signal
+                })
+                .then(response => {
+                    if (!response.ok) throw new Error('No se pudo consultar el catálogo.');
+                    return response.json();
+                })
+                .then(products => {
+                    if (input.value.trim() !== query) return;
+                    results.replaceChildren();
+                    results.style.padding = '0';
+
+                    if (!products.length) {
+                        results.textContent = 'No se encontraron productos activos con ese nombre o código.';
+                        results.style.padding = '12px';
+                        return;
+                    }
+
+                    products.forEach(product => {
+                        const option = document.createElement('button');
+                        option.type = 'button';
+                        option.setAttribute('role', 'option');
+                        option.className = 'substitute-product-option';
+                        const title = document.createElement('strong');
+                        title.textContent = `${product.name} · ${product.code}`;
+                        const details = document.createElement('span');
+                        details.style.cssText = 'display:block;margin-top:3px;font-size:11px;color:#6B7280;';
+                        details.textContent = `Stock: ${product.stock} · Base: $${Number(product.base_price_1 || product.base_price || 0).toLocaleString('es-CO')}`;
+                        option.append(title, details);
+                        option.addEventListener('click', () => selectSubstituteProduct(product));
+                        results.appendChild(option);
+                    });
+                })
+                .catch(error => {
+                    if (error.name === 'AbortError') return;
+                    results.textContent = 'Error al buscar productos. Intenta de nuevo.';
+                    results.style.padding = '12px';
+                });
+            }, 250);
+        }
+
+        function selectSubstituteProduct(product) {
+            selectedSubstituteProduct = product;
+            document.getElementById('modal_new_prod_id').value = product.id;
+            document.getElementById('modal_product_search').value = `${product.name} · ${product.code}`;
+            document.getElementById('modal_product_search').setAttribute('aria-expanded', 'false');
+            document.getElementById('modal_product_results').style.display = 'none';
+
+            const summary = document.getElementById('modal_selected_product');
+            summary.textContent = `Seleccionado: ${product.name} · Código ${product.code} · Stock ${product.stock}`;
+            summary.style.display = 'block';
+            calculatePriceDifference();
+        }
+
         function calculatePriceDifference() {
-            const select = document.getElementById('modal_new_prod_id');
-            const opt = select.options[select.selectedIndex];
-            if (!opt || !opt.value) {
+            if (!selectedSubstituteProduct) {
                 document.getElementById('modal_diff_label').textContent = '$0.00';
                 return;
             }
 
-            let rawPrice = parseFloat(opt.dataset.price) || 0;
-            let taxRate = parseFloat(opt.dataset.tax) || 0;
+            let rawPrice = parseFloat(selectedSubstituteProduct.base_price_1 || selectedSubstituteProduct.base_price) || 0;
+            let taxRate = parseFloat(selectedSubstituteProduct.tax_rate) || 0;
             let newQty = parseFloat(document.getElementById('modal_new_qty').value) || 0;
 
             if (customerDiscount > 0) {
@@ -463,6 +570,11 @@
 
         function submitSubstitution(e) {
             e.preventDefault();
+            if (!selectedSubstituteProduct || !document.getElementById('modal_new_prod_id').value) {
+                alert('Selecciona un producto sustituto de los resultados de búsqueda.');
+                document.getElementById('modal_product_search').focus();
+                return;
+            }
             const btn = document.getElementById('btn_submit_substitution');
             btn.disabled = true;
             btn.textContent = 'Procesando...';

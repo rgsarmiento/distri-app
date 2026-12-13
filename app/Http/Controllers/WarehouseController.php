@@ -103,13 +103,48 @@ class WarehouseController extends Controller
             abort(403, 'No tienes permiso para auditar órdenes de otra empresa.');
         }
 
-        // Catálogo de productos disponibles y habilitados de la empresa para sustitución
-        $availableProducts = Product::active()
-            ->when($order->company_id, fn($q) => $q->where('company_id', $order->company_id))
+        return view('warehouse.review', compact('order'));
+    }
+
+    /**
+     * Busca productos sustitutos dentro de la empresa del pedido.
+     */
+    public function searchSubstituteProducts(Request $request, $id)
+    {
+        $request->validate([
+            'query' => ['nullable', 'string', 'max:100'],
+            'exclude_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $user = Auth::user();
+        $order = Order::findOrFail($id);
+        $companyId = $order->company_id ?: $order->user?->company_id;
+
+        if ($user->role_id !== 1 && $companyId != $user->company_id) {
+            abort(403, 'No tienes permiso para consultar productos de otra empresa.');
+        }
+
+        if (!$companyId) {
+            return response()->json([]);
+        }
+
+        $search = trim((string) $request->query('query', ''));
+        if (mb_strlen($search) < 2) {
+            return response()->json([]);
+        }
+
+        $products = Product::active()
+            ->where('company_id', $companyId)
+            ->when($request->filled('exclude_id'), fn($query) => $query->where('id', '!=', (int) $request->query('exclude_id')))
+            ->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('code', 'like', "%{$search}%");
+            })
             ->orderBy('name')
+            ->limit(20)
             ->get(['id', 'name', 'code', 'base_price', 'base_price_1', 'tax_rate', 'stock']);
 
-        return view('warehouse.review', compact('order', 'availableProducts'));
+        return response()->json($products);
     }
 
     /**
