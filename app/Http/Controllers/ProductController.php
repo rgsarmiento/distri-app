@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Company;
 use App\Models\Product;
+use App\Services\TenantDatabaseManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -36,16 +38,13 @@ class ProductController extends Controller
             $query->lowStock();
         }
 
-        // Filtro por estado activo / inactivo
-        if ($request->filled('status')) {
-            if ($request->status === 'active') {
-                $query->active();
-            } elseif ($request->status === 'inactive') {
-                $query->where(function($q) {
-                    $q->where('is_active', false)
-                      ->orWhere('base_price_1', '<=', 0);
-                });
-            }
+        // El inventario muestra productos activos por defecto. Los inactivos
+        // siguen disponibles mediante un filtro explícito para su revisión.
+        $status = $request->query('status', 'active');
+        if ($status === 'inactive') {
+            $query->whereNot(fn($q) => $q->active());
+        } elseif ($status !== 'all') {
+            $query->active();
         }
 
         $products = $query->orderBy('name')->paginate(20)->withQueryString();
@@ -144,6 +143,64 @@ class ProductController extends Controller
     {
         $products = Product::active()->get();
         return response()->json($products);
+    }
+
+    /**
+     * Desactiva por código los productos de una empresa sin borrar historial.
+     * Una sincronización posterior con precio positivo puede reactivarlos.
+     */
+    public function deactivateByCodes(Request $request)
+    {
+        $validated = $request->validate([
+            'company_id' => ['required', 'integer', 'min:1'],
+            'codes' => ['required', 'array', 'min:1', 'max:1000'],
+            'codes.*' => ['required', 'string', 'max:255'],
+        ]);
+
+        $companyId = (int) $validated['company_id'];
+        if (!Company::on('mysql')->whereKey($companyId)->exists()) {
+            return response()->json(['status' => false, 'message' => 'Empresa no encontrada.'], 404);
+        }
+
+        $currentTenant = app(TenantDatabaseManager::class)->getCurrentTenant();
+        if ($currentTenant && (int) $currentTenant->id !== $companyId) {
+            return response()->json(['status' => false, 'message' => 'La empresa de la petición no coincide con la conexión activa.'], 422);
+        }
+
+        $codes = collect($validated['codes'])
+            ->map(fn($code) => trim($code))
+            ->unique()
+            ->values();
+
+        if ($codes->contains('')) {
+            return response()->json(['status' => false, 'message' => 'Los códigos no pueden estar vacíos.'], 422);
+        }
+
+        $result = DB::transaction(function () use ($companyId, $codes) {
+            $products = Product::where('company_id', $companyId)
+                ->whereIn('code', $codes)
+                ->get(['id', 'code', 'is_active']);
+
+            $deactivatedCount = Product::whereIn('id', $products->pluck('id'))
+                ->where('is_active', true)
+                ->update(['is_active' => false, 'updated_at' => now()]);
+
+            $foundCodes = $products->pluck('code')->map(fn($code) => mb_strtolower($code))->all();
+            $missingCodes = $codes
+                ->reject(fn($code) => in_array(mb_strtolower($code), $foundCodes, true))
+                ->values()
+                ->all();
+
+            return [
+                'requested_count' => $codes->count(),
+                'matched_count' => $products->count(),
+                'deactivated_count' => $deactivatedCount,
+                'already_inactive_count' => $products->count() - $deactivatedCount,
+                'not_found_codes' => $missingCodes,
+            ];
+        });
+
+        return response()->json(['status' => true, 'company_id' => $companyId] + $result);
     }
 
     public function store(Request $request)

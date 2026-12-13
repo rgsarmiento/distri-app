@@ -7,6 +7,29 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Desactivar productos desde el ERP
+
+Configura `ERP_API_TOKEN` en `.env`, actualiza la caché de configuración con
+`php artisan config:clear` y envía el mismo token en el encabezado
+`Authorization: Bearer ...`. El endpoint acepta hasta 1000 códigos por petición:
+
+```http
+POST /api/products/deactivate
+Authorization: Bearer <ERP_API_TOKEN>
+Content-Type: application/json
+
+{
+  "company_id": 6,
+  "codes": ["P-001", "P-002", "P-003"]
+}
+```
+
+La respuesta incluye `requested_count`, `matched_count`, `deactivated_count`,
+`already_inactive_count` y `not_found_codes`. Solo se modifican productos de la
+empresa indicada. La operación conserva los productos en pedidos anteriores y
+se puede repetir sin cambiar el resultado. Si una sincronización posterior
+envía de nuevo el producto con precio positivo, se reactiva automáticamente.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomerDetailController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RouteController;
+use App\Http\Middleware\VerifyErpApiToken;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,6 +21,7 @@ use App\Http\Controllers\RouteController;
 
 /* PRODUCTS */
 Route::post('/products/store', [ProductController::class, 'store']);
+Route::post('/products/deactivate', [ProductController::class, 'deactivateByCodes'])->middleware(VerifyErpApiToken::class);
 /* Route::get('/products/get', [ProductController::class, 'getProducts']); */
 
 /* CUSTOMERS */

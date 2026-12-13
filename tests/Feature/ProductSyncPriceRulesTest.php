@@ -278,3 +278,94 @@ test('cannot create new order with disabled product', function () {
     $response->assertStatus(404);
 });
 
+test('ERP deactivates product codes only in the requested company and a later sync reactivates them', function () {
+    config()->set('services.erp.api_token', 'test-erp-token');
+
+    $company = createSyncTestCompany();
+    $otherCompany = createSyncTestCompany();
+    $prefix = 'DEACT_' . Str::random(6);
+    $activeCode = $prefix . '_A';
+    $inactiveCode = $prefix . '_I';
+    $otherCode = $prefix . '_O';
+
+    $makeProduct = function (Company $owner, string $code, bool $active): Product {
+        return Product::create([
+            'name' => 'Producto ' . $code,
+            'code' => $code,
+            'base_price' => 10000,
+            'base_price_1' => 10000,
+            'tax_rate' => 19,
+            'company_id' => $owner->id,
+            'is_active' => $active,
+        ]);
+    };
+
+    $active = $makeProduct($company, $activeCode, true);
+    $inactive = $makeProduct($company, $inactiveCode, false);
+    $other = $makeProduct($otherCompany, $otherCode, true);
+
+    $payload = [
+        'company_id' => $company->id,
+        'codes' => [$activeCode, $inactiveCode, $otherCode, $prefix . '_MISSING'],
+    ];
+
+    $this->postJson('/api/products/deactivate', $payload)->assertUnauthorized();
+    expect($active->fresh()->is_active)->toBeTrue();
+
+    $response = $this->withToken('test-erp-token')->postJson('/api/products/deactivate', $payload);
+    $response->assertOk()
+        ->assertJsonPath('matched_count', 2)
+        ->assertJsonPath('deactivated_count', 1)
+        ->assertJsonPath('already_inactive_count', 1)
+        ->assertJsonPath('not_found_codes', [$otherCode, $prefix . '_MISSING']);
+
+    expect($active->fresh()->is_active)->toBeFalse();
+    expect($inactive->fresh()->is_active)->toBeFalse();
+    expect($other->fresh()->is_active)->toBeTrue();
+
+    $this->withToken('test-erp-token')
+        ->postJson('/api/products/deactivate', $payload)
+        ->assertJsonPath('deactivated_count', 0);
+
+    $search = $this->getJson('/products/search?query=' . $prefix);
+    $search->assertOk();
+    expect(collect($search->json())->pluck('code'))->not->toContain($activeCode);
+
+    \Illuminate\Support\Facades\DB::table('roles')->insertOrIgnore([
+        'id' => 3,
+        'name' => 'Supervisor',
+    ]);
+    $seller = User::create([
+        'name' => 'Inventario Test',
+        'email' => 'inventario_' . Str::random(6) . '@example.com',
+        'password' => Hash::make('secret'),
+        'company_id' => $company->id,
+        'role_id' => 3,
+    ]);
+    $this->actingAs($seller)
+        ->get('/products?search=' . $prefix)
+        ->assertOk()
+        ->assertDontSee($activeCode);
+    $this->actingAs($seller)
+        ->get('/products?search=' . $prefix . '&status=inactive')
+        ->assertOk()
+        ->assertSee($activeCode);
+
+    $this->postJson('/api/products/store', [
+        'products' => [[
+            'name' => 'Producto reactivado',
+            'code' => $activeCode,
+            'base_price_1' => 12000,
+            'tax_rate' => 19,
+            'company_id' => $company->id,
+        ]],
+    ])->assertOk();
+
+    expect($active->fresh()->is_active)->toBeTrue();
+
+    $this->withToken('test-erp-token')
+        ->withHeader('X-Company-ID', (string) $otherCompany->id)
+        ->postJson('/api/products/deactivate', $payload)
+        ->assertUnprocessable();
+});
+
