@@ -80,16 +80,16 @@
     </style>
 </head>
 <body>
+    @php($ticketCompany = $order->company ?? $order->user?->company)
 
     <div class="ticket">
         <button class="btn-print" onclick="window.print()">Imprimir</button>
 
         <div class="header">
-            <div class="company-name">{{ $order->user->company->name ?? 'Tunja' }}</div>
+            <div class="company-name">{{ $ticketCompany?->name ?? config('app.name', 'Distri-App') }}</div>
             <div class="company-nit">
-                NIT: {{ $order->user->company->nit ?? '22222222222' }}<br>
-                {{ $order->user->company->municipality ?? 'Tunja' }} - Boy<br>
-                {{ $order->user->company->municipality ?? 'Tunja' }}
+                NIT: {{ $ticketCompany?->nit ?? '' }}<br>
+                {{ $ticketCompany?->municipality ?? '' }}
             </div>
         </div>
 
@@ -99,7 +99,7 @@
             <tr><td>Identificación:</td><td>{{ $order->customer->identification ?? '' }}</td></tr>
             <tr><td>Fecha:</td><td>{{ $order->created_at->format('d/m/Y') }}</td></tr>
             <tr><td>Hora:</td><td>{{ $order->created_at->format('H:i:s') }}</td></tr>
-            <tr><td>Distribuidor:</td><td>{{ $order->user->name }}</td></tr>
+            <tr><td>Distribuidor:</td><td>{{ $order->user?->name ?? 'N/A' }}</td></tr>
         </table>
 
         <table class="items-table">

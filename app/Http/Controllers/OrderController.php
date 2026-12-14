@@ -702,13 +702,9 @@ class OrderController extends Controller
         }
     }
 
-    public function showInvoice($id)
+    public function invoice($id)
     {
-        $order = Order::with('products', 'user')->findOrFail($id);
-        $company = Company::findOrFail($order->company_id ?: $order->user->company_id);
-        $customer = CustomerDetail::findOrFail($order->customer_id);
-        $order->company_details = $company;
-        $order->customer_details = $customer;
+        $order = Order::with(['products', 'user.company', 'customer', 'company'])->findOrFail($id);
         return view('orders.invoice', compact('order'));
     }
 
