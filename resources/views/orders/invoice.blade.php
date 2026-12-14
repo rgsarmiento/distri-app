@@ -80,7 +80,13 @@
     </style>
 </head>
 <body>
-    @php($ticketCompany = $order->company ?? $order->user?->company)
+    @php
+        $ticketCompany = $order->company ?? $order->user?->company;
+        $formatTicketNumber = static function ($value): string {
+            $formatted = number_format((float) $value, 2, '.', ',');
+            return str_ends_with($formatted, '.00') ? substr($formatted, 0, -3) : $formatted;
+        };
+    @endphp
 
     <div class="ticket">
         <button class="btn-print" onclick="window.print()">Imprimir</button>
@@ -114,8 +120,8 @@
                 @foreach($order->products as $product)
                 <tr>
                     <td style="font-size: 11.5px;">{{ $product->name }}</td>
-                    <td style="text-align: center;">{{ number_format($product->pivot->quantity, 2) }}</td>
-                    <td class="num">${{ number_format($product->pivot->total, 2) }}</td>
+                    <td style="text-align: center;">{{ $formatTicketNumber($product->pivot->quantity) }}</td>
+                    <td class="num">${{ $formatTicketNumber($product->pivot->total) }}</td>
                 </tr>
                 @endforeach
             </tbody>
@@ -133,7 +139,7 @@
             <div style="text-align: left; font-weight: bold; font-size: 12px;">Detalle de Valores</div>
             <div class="total-row">
                 <span>Total A Pagar:</span>
-                <span>${{ number_format($order->total, 2) }}</span>
+                <span>${{ $formatTicketNumber($order->total) }}</span>
             </div>
         </div>
 
