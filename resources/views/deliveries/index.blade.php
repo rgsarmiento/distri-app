@@ -51,7 +51,7 @@
     </style>
 
     <div class="delivery-page">
-        <p class="delivery-intro">Registra aquí el resultado de cada pedido facturado. Los pedidos antiguos sin seguimiento aparecen como «Sin registrar»; puedes encontrarlos por número o ampliar las fechas.</p>
+        <p class="delivery-intro">Registra aquí los pedidos facturados de tu empresa, aunque los haya creado otro vendedor. El número exacto ignora ruta, fechas y resultado. Los pedidos antiguos sin seguimiento aparecen como «Sin registrar».</p>
 
         @if(session('success'))
             <div class="card" role="status" style="padding:12px 16px;margin-bottom:12px;background:#ecfdf5;color:#065f46;">{{ session('success') }}</div>
@@ -70,8 +70,8 @@
                 </div>
                 <div class="wide">
                     <label for="delivery-route">Ruta</label>
-                    <select id="delivery-route" name="route_id" @if(auth()->user()->role_id === 2 && auth()->user()->active_route_id) disabled @endif>
-                        <option value="">{{ auth()->user()->role_id === 2 && !auth()->user()->active_route_id ? 'Mis pedidos' : 'Todas las rutas' }}</option>
+                    <select id="delivery-route" name="route_id">
+                        <option value="">Todas las rutas</option>
                         @foreach($routes as $route)
                             <option value="{{ $route->id }}" @selected((int) ($filters['route_id'] ?? 0) === (int) $route->id)>[{{ $route->code }}] {{ $route->name }}</option>
                         @endforeach
@@ -180,7 +180,7 @@
                     @endif
                 </article>
             @empty
-                <div class="card delivery-empty">No hay pedidos facturados con estos filtros. Prueba otra fecha, ruta o número de pedido.</div>
+                <div class="card delivery-empty">No hay pedidos facturados de tu empresa con estos filtros. Comprueba la ruta, la fecha o el número de pedido.</div>
             @endforelse
         </div>
 

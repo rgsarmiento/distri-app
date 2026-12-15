@@ -23,9 +23,7 @@ class OrderDeliveryController extends Controller
         ]);
 
         $user = $request->user();
-        $routeId = $user->role_id === 2 && $user->active_route_id
-            ? (int) $user->active_route_id
-            : (int) ($filters['route_id'] ?? 0);
+        $routeId = (int) ($filters['route_id'] ?? 0);
 
         $routes = DeliveryRoute::query()
             ->when($user->role_id !== 1 || $user->company_id, fn ($q) => $q->where('company_id', $user->company_id))
@@ -41,10 +39,8 @@ class OrderDeliveryController extends Controller
         if ($user->role_id !== 1) {
             $query->where('company_id', $user->company_id);
         }
-        if ($user->role_id === 2 && !$user->active_route_id) {
-            $query->where('user_id', $user->id);
-        }
-        if ($routeId) {
+        $orderId = (int) ($filters['order_id'] ?? 0);
+        if ($routeId && !$orderId) {
             $query->where(function ($q) use ($routeId) {
                 $q->where('route_id', $routeId)
                     ->orWhere(function ($fallback) use ($routeId) {
@@ -54,26 +50,29 @@ class OrderDeliveryController extends Controller
             });
         }
 
-        if (!empty($filters['order_id'])) {
-            $query->whereKey($filters['order_id']);
+        if ($orderId) {
+            // Un número exacto no debe quedar oculto por los filtros de ruta o fecha.
+            $query->whereKey($orderId);
         } else {
-            // Vista reciente por defecto; los históricos siguen disponibles con fechas o número.
-            $from = $filters['date_from'] ?? now()->subDays(7)->toDateString();
-            $to = $filters['date_to'] ?? now()->toDateString();
-            $query->where(function ($q) use ($from, $to) {
-                $q->whereBetween('invoiced_at', [$from.' 00:00:00', $to.' 23:59:59'])
-                    ->orWhere(function ($legacy) use ($from, $to) {
-                        $legacy->whereNull('invoiced_at')
-                            ->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59']);
+            $from = $filters['date_from'] ?? null;
+            $to = $filters['date_to'] ?? null;
+            if ($from || $to) {
+                $query->where(function ($q) use ($from, $to) {
+                    $q->where(function ($dated) use ($from, $to) {
+                        if ($from) $dated->where('invoiced_at', '>=', $from.' 00:00:00');
+                        if ($to) $dated->where('invoiced_at', '<=', $to.' 23:59:59');
+                    })->orWhere(function ($legacy) use ($from, $to) {
+                        $legacy->whereNull('invoiced_at');
+                        if ($from) $legacy->where('created_at', '>=', $from.' 00:00:00');
+                        if ($to) $legacy->where('created_at', '<=', $to.' 23:59:59');
                     });
-            });
-            $filters['date_from'] = $from;
-            $filters['date_to'] = $to;
+                });
+            }
         }
 
-        if (($filters['result'] ?? '') === 'SIN_REGISTRO') {
+        if (!$orderId && ($filters['result'] ?? '') === 'SIN_REGISTRO') {
             $query->doesntHave('delivery');
-        } elseif (!empty($filters['result']) && $filters['result'] !== 'ALL') {
+        } elseif (!$orderId && !empty($filters['result']) && $filters['result'] !== 'ALL') {
             $query->whereHas('delivery', fn ($q) => $q->where('delivery_status', $filters['result']));
         }
 
@@ -92,17 +91,6 @@ class OrderDeliveryController extends Controller
         if ($user->role_id !== 1 && (int) $order->company_id !== (int) $user->company_id) {
             abort(403);
         }
-        if ($user->role_id === 2) {
-            if ($user->active_route_id) {
-                $orderRouteId = $order->route_id ?: $order->customer?->route_id;
-                if ((int) $orderRouteId !== (int) $user->active_route_id) {
-                    abort(403);
-                }
-            } elseif ((int) $order->user_id !== (int) $user->id) {
-                abort(403);
-            }
-        }
-
         $data = $request->validate([
             'delivery_status' => ['required', Rule::in([OrderDelivery::DELIVERED, OrderDelivery::REJECTED, OrderDelivery::NOT_DELIVERED])],
             'payment_status' => ['nullable', Rule::in(['PAGADO', 'PARCIAL', 'PENDIENTE'])],
