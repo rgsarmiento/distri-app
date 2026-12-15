@@ -103,6 +103,11 @@ class Order extends Model
         return $this->belongsTo(Route::class, 'route_id');
     }
 
+    public function delivery()
+    {
+        return $this->hasOne(OrderDelivery::class);
+    }
+
     public function products()
     {
         return $this->belongsToMany(Product::class, 'order_products')

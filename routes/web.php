@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomerDetailController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderDeliveryController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -48,6 +49,9 @@ Route::middleware('auth')->group(function () {
     // ── Órdenes: Admin + Supervisor + Distribuidor ────────────
     Route::get('/orders/{order}/invoice', [OrderController::class, 'invoice'])->name('orders.invoice');
     Route::resource('orders', OrderController::class);
+
+    Route::get('/deliveries', [OrderDeliveryController::class, 'index'])->name('deliveries.index');
+    Route::put('/deliveries/{order}', [OrderDeliveryController::class, 'update'])->name('deliveries.update');
 
     // ── Productos (Inventario) ────────────────────────────────
     Route::get('/products', [ProductController::class, 'index'])->name('products.index');

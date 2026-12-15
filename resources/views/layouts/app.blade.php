@@ -445,6 +445,13 @@
             </a>
             @endif
 
+            <a href="{{ route('deliveries.index') }}" class="nav-item {{ request()->routeIs('deliveries.*') ? 'active' : '' }}">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M3 7h11v10H3zM14 10h4l3 3v4h-7zM6 20a2 2 0 104 0M16 20a2 2 0 104 0"/>
+                </svg>
+                Entregas
+            </a>
+
             <a href="{{ route('customer-details.index') }}" class="nav-item {{ request()->routeIs('customer-details.*') ? 'active' : '' }}">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>
