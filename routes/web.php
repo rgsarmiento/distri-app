@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderDeliveryController;
+use App\Http\Controllers\DeliveryReportController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -51,6 +52,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('orders', OrderController::class);
 
     Route::get('/deliveries', [OrderDeliveryController::class, 'index'])->name('deliveries.index');
+    Route::get('/deliveries/report', [DeliveryReportController::class, 'index'])->name('deliveries.report');
+    Route::get('/deliveries/report.csv', [DeliveryReportController::class, 'export'])->name('deliveries.report.export');
     Route::put('/deliveries/{order}', [OrderDeliveryController::class, 'update'])->name('deliveries.update');
 
     // ── Productos (Inventario) ────────────────────────────────

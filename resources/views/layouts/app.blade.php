@@ -445,7 +445,7 @@
             </a>
             @endif
 
-            <a href="{{ route('deliveries.index') }}" class="nav-item {{ request()->routeIs('deliveries.*') ? 'active' : '' }}">
+            <a href="{{ route('deliveries.index') }}" class="nav-item {{ request()->routeIs('deliveries.index') ? 'active' : '' }}">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path d="M3 7h11v10H3zM14 10h4l3 3v4h-7zM6 20a2 2 0 104 0M16 20a2 2 0 104 0"/>
                 </svg>
@@ -483,6 +483,13 @@
                     <path d="M9 17v-2m3 2v-4m3 4v-6M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
                 </svg>
                 Reportes y Exportar
+            </a>
+
+            <a href="{{ route('deliveries.report') }}" class="nav-item {{ request()->routeIs('deliveries.report*') ? 'active' : '' }}">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M4 20V10m5 10V4m5 16v-7m5 7V8M2 20h20"/>
+                </svg>
+                Reporte de Entregas
             </a>
 
             @if(Auth::user()->role_id === 1 || Auth::user()->role_id === 3)

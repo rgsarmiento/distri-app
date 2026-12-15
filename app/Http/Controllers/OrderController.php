@@ -69,8 +69,11 @@ class OrderController extends Controller
     {
         $user = Auth::user();
 
-        // Distribuidor: solo sus propias órdenes
-        if ($user->role_id === 2 && $user->id !== $order->user_id) {
+        // Un distribuidor puede consultar una orden facturada de su empresa
+        // para gestionar su entrega, aunque la haya creado otro vendedor.
+        if ($user->role_id === 2 &&
+            (!$user->company_id || (int) $order->company_id !== (int) $user->company_id ||
+             ($user->id !== $order->user_id && !$order->isInvoiced()))) {
             abort(403, 'No tienes permiso para ver esta orden.');
         }
 
@@ -88,7 +91,9 @@ class OrderController extends Controller
             'products',
             'audits.originalProduct',
             'audits.newProduct',
-            'audits.user'
+            'audits.user',
+            'delivery.updatedBy',
+            'delivery.events.user',
         ]);
 
         return view('orders.show', compact('order'));

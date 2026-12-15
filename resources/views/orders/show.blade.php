@@ -22,12 +22,14 @@
                             🔍 Auditar y Sustituir en Bodega
                         </a>
                     @endif
+                    @if(auth()->user()->role_id !== 2 || (int) $order->user_id === (int) auth()->id())
                     <a href="{{ route('reports.order.pdf', $order->id) }}" class="btn-primary" style="font-size:13px;">
                         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/>
                         </svg>
                         Descargar PDF
                     </a>
+                    @endif
                     @if(!in_array(strtoupper($order->status), ['FACTURADO', 'ANULADO']))
                         <a href="{{ route('orders.edit', $order->id) }}" class="btn-edit">Editar</a>
                     @endif
@@ -156,6 +158,48 @@
                 @endif
             </div>
 
+            @if($order->isInvoiced())
+            @php $delivery = $order->delivery; @endphp
+            <div class="card" style="padding:20px;">
+                <div style="font-size:13px;font-weight:700;color:#1E1B2E;margin-bottom:12px;">Resultado de la entrega</div>
+                @if($delivery)
+                    <div style="font-size:15px;font-weight:800;color:{{ $delivery->delivery_status === 'ENTREGADO' ? '#047857' : '#9A3412' }};">
+                        {{ str_replace('_', ' ', $delivery->delivery_status) }}
+                    </div>
+                    <div style="font-size:13px;color:#4B5563;margin-top:8px;line-height:1.6;">
+                        Pago: <strong>{{ $delivery->payment_status ?? 'Sin registrar' }}</strong>
+                        @if($delivery->amount_received !== null)
+                            · Recibido: <strong>${{ number_format($delivery->amount_received, 2, ',', '.') }}</strong>
+                        @endif
+                        <br>Registrado por: {{ $delivery->updatedBy?->name ?? 'Usuario anterior' }}
+                        · {{ $delivery->updated_at?->format('d/m/Y H:i') }}
+                    </div>
+                    @if($delivery->observation)
+                        <div style="background:#F8FAFC;border-radius:8px;padding:10px;margin-top:10px;font-size:13px;white-space:pre-wrap;">{{ $delivery->observation }}</div>
+                    @endif
+                    @if($delivery->events->isNotEmpty())
+                        <details style="margin-top:13px;font-size:12px;color:#4B5563;">
+                            <summary style="cursor:pointer;font-weight:700;">Historial de entrega ({{ $delivery->events->count() }})</summary>
+                            <ol style="padding-left:18px;margin-top:8px;">
+                                @foreach($delivery->events as $event)
+                                    <li style="margin-bottom:8px;">
+                                        {{ $event->created_at?->format('d/m/Y H:i') }} · {{ $event->user?->name ?? 'Usuario anterior' }}:
+                                        {{ str_replace('_', ' ', $event->delivery_status) }}
+                                        @if($event->payment_status) · Pago {{ strtolower($event->payment_status) }}@endif
+                                        @if($event->amount_received !== null) (${{ number_format($event->amount_received, 2, ',', '.') }})@endif
+                                        @if($event->observation) · {{ $event->observation }}@endif
+                                    </li>
+                                @endforeach
+                            </ol>
+                        </details>
+                    @endif
+                @else
+                    <div style="font-size:13px;color:#6B7280;">Sin seguimiento de entrega registrado.</div>
+                @endif
+                <a href="{{ route('deliveries.index', ['order_id' => $order->id]) }}" class="btn-secondary" style="display:inline-flex;margin-top:14px;font-size:12px;">Abrir en Entregas</a>
+            </div>
+            @endif
+
             {{-- Trazabilidad de Alistamiento --}}
             <div class="card" style="padding:20px;">
                 <div style="font-size:13px;font-weight:600;color:#9CA3AF;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;">
@@ -221,7 +265,7 @@
             </div>
 
             {{-- Acciones --}}
-            @if($order->status !== 'facturado')
+            @if(!$order->isInvoiced())
             <div class="card" style="padding:20px;">
                 <div style="font-size:13px;font-weight:600;color:#9CA3AF;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;">
                     Acciones

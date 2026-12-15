@@ -53,6 +53,10 @@
     <div class="delivery-page">
         <p class="delivery-intro">Registra aquí los pedidos facturados de tu empresa, aunque los haya creado otro vendedor. El número exacto ignora ruta, fechas y resultado. Los pedidos antiguos sin seguimiento aparecen como «Sin registrar».</p>
 
+        <div style="display:flex;justify-content:flex-end;margin-bottom:14px;">
+            <a href="{{ route('deliveries.report') }}" class="btn-secondary">Ver reportes y estadísticas →</a>
+        </div>
+
         @if(session('success'))
             <div class="card" role="status" style="padding:12px 16px;margin-bottom:12px;background:#ecfdf5;color:#065f46;">{{ session('success') }}</div>
         @endif
@@ -108,11 +112,7 @@
                 <article class="delivery-card" id="pedido-{{ $order->id }}">
                     <div class="delivery-top">
                         <div>
-                            @if(auth()->user()->role_id !== 2 || (int) $order->user_id === (int) auth()->id())
-                                <a class="delivery-id" href="{{ route('orders.show', $order) }}">Pedido #{{ $order->id }}</a>
-                            @else
-                                <span class="delivery-id">Pedido #{{ $order->id }}</span>
-                            @endif
+                            <a class="delivery-id" href="{{ route('orders.show', $order) }}">Pedido #{{ $order->id }}</a>
                             <div class="delivery-customer">{{ $order->customer?->full_name ?? 'Cliente no disponible' }}</div>
                             <div class="delivery-meta">
                                 {{ $order->customer?->address ?? 'Sin dirección' }}<br>
