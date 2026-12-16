@@ -276,6 +276,52 @@ test('manual orders require a valid route and editing preserves the existing rou
     expect((int) $order->fresh()->route_id)->toBe($route->id);
 });
 
+test('B2B orders use the customer route or null when no route is assigned', function () {
+    extract(setupRouteFixture());
+
+    $route = Route::create([
+        'company_id' => $company->id,
+        'code' => '207',
+        'name' => 'Ruta B2B',
+        'is_active' => true,
+    ]);
+    $customer = CustomerDetail::create([
+        'company_id' => $company->id,
+        'full_name' => 'Cliente B2B',
+        'identification' => '877' . rand(100000, 999999),
+        'email' => 'b2b_ruta_' . Str::random(5) . '@example.com',
+        'address' => 'Calle 2',
+        'phone' => '3001234567',
+        'route_id' => $route->id,
+    ]);
+    $product = Product::create([
+        'company_id' => $company->id,
+        'code' => 'B2BR_' . Str::random(5),
+        'name' => 'Producto B2B',
+        'base_price' => 5000,
+        'base_price_1' => 5000,
+        'tax_rate' => 0,
+        'stock' => 20,
+        'is_active' => true,
+    ]);
+    $payload = ['products' => [$product->id], 'quantities' => [1]];
+
+    $this->withSession(['b2b_customer_id' => $customer->id])
+        ->post('/b2b/order', $payload)->assertRedirect(route('b2b.portal'));
+    expect((int) Order::where('customer_id', $customer->id)->latest('id')->firstOrFail()->route_id)->toBe($route->id);
+
+    $customer->update(['route_id' => null]);
+    $this->withSession(['b2b_customer_id' => $customer->id])
+        ->post('/b2b/order', $payload)->assertRedirect(route('b2b.portal'));
+    expect(Order::where('customer_id', $customer->id)->latest('id')->firstOrFail()->route_id)->toBeNull();
+
+    // La sincronización del ERP usa 0 para indicar que no encontró ruta.
+    $customer->update(['route_id' => 0]);
+    $this->withSession(['b2b_customer_id' => $customer->id])
+        ->post('/b2b/order', $payload)->assertRedirect(route('b2b.portal'));
+    expect(Order::where('customer_id', $customer->id)->latest('id')->firstOrFail()->route_id)->toBeNull();
+});
+
 test('route map generates Google Maps multi-stop segments and Waze navigation links', function () {
     extract(setupRouteFixture());
 

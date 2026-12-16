@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CustomerDetail;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Route as DeliveryRoute;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -114,13 +115,18 @@ class CustomerB2BController extends Controller
         $userId = $assignedSeller ? $assignedSeller->id : 1;
 
         $discountRate = (float) $customer->discount_rate;
+        $routeId = $customer->route_id
+            ? DeliveryRoute::whereKey($customer->route_id)
+                ->where('company_id', $customer->company_id)
+                ->value('id')
+            : null;
 
-        $order = DB::transaction(function () use ($request, $customer, $userId, $discountRate) {
+        $order = DB::transaction(function () use ($request, $customer, $userId, $discountRate, $routeId) {
             $order = new Order();
             $order->company_id   = $customer->company_id;
             $order->user_id      = $userId;
             $order->customer_id  = $customer->id;
-            $order->route_id     = $customer->route_id;
+            $order->route_id     = $routeId;
             $order->payment_term = Order::PAYMENT_CONTADO;
             $order->status       = Order::STATUS_CRUDO;
             $order->observations = '[Pedido B2B Web] ' . ($request->observations ?? '');
