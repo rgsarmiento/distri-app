@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -105,16 +106,10 @@ class OrderController extends Controller
         $companyId = $user->company_id;
         $activeRoute = $user->activeRoute;
 
-        // Si el usuario no tiene una ruta activa seleccionada y hay rutas disponibles, redirigir a selección de ruta
+        // La pantalla web siempre requiere seleccionar una ruta de trabajo.
         if (!$activeRoute) {
-            $hasAvailableRoutes = $user->role_id === 1
-                ? DeliveryRoute::active()->when($companyId, fn($q) => $q->where('company_id', $companyId))->exists()
-                : ($companyId && DeliveryRoute::active()->where('company_id', $companyId)->exists());
-
-            if ($hasAvailableRoutes) {
-                $this->flashNotification('error', 'Ruta Requerida', 'Debes seleccionar una ruta antes de crear una nueva orden.');
-                return redirect()->route('routes.select', ['redirect_to' => route('orders.create', [], false)]);
-            }
+            $this->flashNotification('error', 'Ruta Requerida', 'Debes seleccionar una ruta antes de crear una nueva orden.');
+            return redirect()->route('routes.select', ['redirect_to' => route('orders.create', [], false)]);
         }
 
         $products = Product::active()->when($companyId && $user->role_id !== 1, function ($q) use ($companyId) {
@@ -146,7 +141,14 @@ class OrderController extends Controller
 
         $customer = CustomerDetail::findOrFail($request->customer_id);
         $user = Auth::user();
-        $companyId = $user->company_id ?: $customer->company_id;
+        $companyId = (int) $customer->company_id;
+        if ($user->role_id !== 1 && (int) $user->company_id !== $companyId) {
+            abort(403, 'No puedes crear órdenes para clientes de otra empresa.');
+        }
+        $routeId = $this->validatedOrderRouteId(
+            $user->active_route_id ?: ($request->route_id ?: $customer->route_id),
+            $companyId
+        );
 
         // Normalizar estado inicial
         $status = $request->status ?: Order::STATUS_CRUDO;
@@ -156,12 +158,12 @@ class OrderController extends Controller
 
         $targetStatus = strtoupper($status);
 
-        $order = DB::transaction(function () use ($request, $customer, $user, $companyId, $targetStatus) {
+        $order = DB::transaction(function () use ($request, $customer, $user, $companyId, $routeId, $targetStatus) {
             $order = new Order();
             $order->company_id   = $companyId;
             $order->user_id      = $user->id;
             $order->customer_id  = $customer->id;
-            $order->route_id     = $request->route_id ?: ($user->active_route_id ?: $customer->route_id);
+            $order->route_id     = $routeId;
             $order->payment_term = $request->payment_term ?: Order::PAYMENT_CONTADO;
             $order->status       = $targetStatus === Order::STATUS_FACTURADO ? Order::STATUS_CRUDO : $targetStatus;
             $order->observations = $request->observations;
@@ -237,6 +239,10 @@ class OrderController extends Controller
 
     public function update(Request $request, Order $order)
     {
+        $user = Auth::user();
+        if ($user->role_id !== 1 && (int) $order->company_id !== (int) $user->company_id) {
+            abort(403, 'No puedes actualizar órdenes de otra empresa.');
+        }
         if ($order->isInvoiced()) {
             if ($request->expectsJson()) {
                 return response()->json([
@@ -261,12 +267,25 @@ class OrderController extends Controller
             'base_prices.*' => 'numeric|min:0',
         ]);
 
-        DB::transaction(function () use ($request, $order) {
-            $customer = CustomerDetail::findOrFail($request->customer_id);
+        $customer = CustomerDetail::findOrFail($request->customer_id);
+        if ((int) $customer->company_id !== (int) $order->company_id) {
+            throw ValidationException::withMessages(['customer_id' => 'El cliente debe pertenecer a la empresa de la orden.']);
+        }
+        $customerChanged = (int) $customer->id !== (int) $order->customer_id;
+        $routeCandidate = $request->route_id ?: ($customerChanged
+            ? ($customer->route_id ?: $user->active_route_id)
+            : ($order->route_id ?: ($user->active_route_id ?: $customer->route_id)));
+        $routeId = $this->validatedOrderRouteId(
+            $routeCandidate,
+            (int) $order->company_id,
+            (int) $routeCandidate !== (int) $order->route_id
+        );
+
+        DB::transaction(function () use ($request, $order, $customer, $routeId) {
             $targetStatus = strtoupper($request->status);
 
             $order->customer_id  = $customer->id;
-            $order->route_id     = $request->route_id ?: $customer->route_id;
+            $order->route_id     = $routeId;
             $order->payment_term = $request->payment_term ?: $order->payment_term;
             // Mantener estado previo antes de finalizar totales si pasa a FACTURADO
             $order->status       = $targetStatus === Order::STATUS_FACTURADO ? $order->status : $targetStatus;
@@ -711,6 +730,24 @@ class OrderController extends Controller
     {
         $order = Order::with(['products', 'user.company', 'customer', 'company'])->findOrFail($id);
         return view('orders.invoice', compact('order'));
+    }
+
+    private function validatedOrderRouteId($candidate, int $companyId, bool $requireActive = true): int
+    {
+        $routeId = is_numeric($candidate) ? (int) $candidate : 0;
+        $exists = $routeId > 0 && DeliveryRoute::query()
+            ->whereKey($routeId)
+            ->where('company_id', $companyId)
+            ->when($requireActive, fn ($query) => $query->active())
+            ->exists();
+
+        if (!$exists) {
+            throw ValidationException::withMessages([
+                'route_id' => 'Selecciona una ruta válida de la empresa antes de guardar la orden.',
+            ]);
+        }
+
+        return $routeId;
     }
 
     private function flashNotification($type, $title, $message)

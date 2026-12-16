@@ -226,6 +226,56 @@ test('orders use selected active route and search API returns route code in rout
     expect((float) $item['customer']['longitude'])->toEqual(-76.5319854);
 });
 
+test('manual orders require a valid route and editing preserves the existing route', function () {
+    extract(setupRouteFixture());
+
+    $route = Route::create([
+        'company_id' => $company->id,
+        'code' => '206',
+        'name' => 'Ruta de prueba',
+        'is_active' => true,
+    ]);
+    $customer = CustomerDetail::create([
+        'company_id' => $company->id,
+        'full_name' => 'Cliente sin ruta',
+        'identification' => '876' . rand(100000, 999999),
+        'email' => 'sin_ruta_' . Str::random(5) . '@example.com',
+        'address' => 'Calle 1',
+        'phone' => '3001234567',
+        'route_id' => null,
+    ]);
+    $product = Product::create([
+        'company_id' => $company->id,
+        'code' => 'RUTA_' . Str::random(5),
+        'name' => 'Producto de prueba',
+        'base_price' => 5000,
+        'base_price_1' => 5000,
+        'tax_rate' => 0,
+        'stock' => 20,
+        'is_active' => true,
+    ]);
+    $payload = [
+        'customer_id' => $customer->id,
+        'status' => 'CRUDO',
+        'products' => [$product->id],
+        'quantities' => [1],
+        'base_prices' => [5000],
+    ];
+
+    $this->actingAs($seller)->post('/orders', $payload)->assertSessionHasErrors('route_id');
+    expect(Order::where('customer_id', $customer->id)->count())->toBe(0);
+
+    $seller->update(['active_route_id' => $route->id]);
+    $this->actingAs($seller)->post('/orders', $payload)->assertRedirect(route('orders.index'));
+    $order = Order::where('customer_id', $customer->id)->firstOrFail();
+    expect((int) $order->route_id)->toBe($route->id);
+
+    $seller->update(['active_route_id' => null]);
+    $this->actingAs($seller)->patch("/orders/{$order->id}", $payload)
+        ->assertRedirect(route('orders.index'));
+    expect((int) $order->fresh()->route_id)->toBe($route->id);
+});
+
 test('route map generates Google Maps multi-stop segments and Waze navigation links', function () {
     extract(setupRouteFixture());
 
