@@ -284,5 +284,32 @@
         </div>
     </div>
 
+    <script>
+        // Refrescar token CSRF si la página de login quedó abierta en segundo plano o volvió desde caché
+        (function () {
+            function refreshLoginCsrf() {
+                fetch("{{ route('csrf.token') }}", {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(res => res.ok ? res.json() : null)
+                .then(data => {
+                    if (!data || !data.token) return;
+                    document.querySelectorAll('input[name="_token"]').forEach(input => {
+                        input.value = data.token;
+                    });
+                })
+                .catch(() => {});
+            }
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') refreshLoginCsrf();
+            });
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted) refreshLoginCsrf();
+            });
+        })();
+    </script>
 </body>
 </html>

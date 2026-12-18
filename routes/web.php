@@ -19,6 +19,11 @@ Route::get('/', function () {
     return view('auth.login');
 });
 
+// Mantener sesión activa y refrescar token CSRF (evita error 419 en móviles/pestañas inactivas)
+Route::get('/csrf-token', function () {
+    return response()->json(['token' => csrf_token()]);
+})->name('csrf.token');
+
 // ──────────────────────────────────────────────────────────────
 // DASHBOARD (Admin, Supervisor, Distribuidor)
 // ──────────────────────────────────────────────────────────────

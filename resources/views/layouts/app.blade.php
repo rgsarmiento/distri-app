@@ -713,6 +713,43 @@
         }
 
         function goBack() { window.history.back(); }
+
+        // Refrescar token CSRF automáticamente al volver a la pestaña o cada 15 min (evita 419 Page Expired)
+        (function () {
+            let lastRefresh = Date.now();
+            function refreshCsrfToken() {
+                fetch("{{ route('csrf.token') }}", {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(res => res.ok ? res.json() : null)
+                .then(data => {
+                    if (!data || !data.token) return;
+                    lastRefresh = Date.now();
+                    const meta = document.querySelector('meta[name="csrf-token"]');
+                    if (meta) meta.setAttribute('content', data.token);
+                    document.querySelectorAll('input[name="_token"]').forEach(input => {
+                        input.value = data.token;
+                    });
+                })
+                .catch(() => {});
+            }
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && (Date.now() - lastRefresh > 60000)) {
+                    refreshCsrfToken();
+                }
+            });
+
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted) {
+                    refreshCsrfToken();
+                }
+            });
+
+            setInterval(refreshCsrfToken, 15 * 60 * 1000);
+        })();
     </script>
 </body>
 </html>
